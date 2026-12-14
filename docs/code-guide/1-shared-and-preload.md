@@ -537,7 +537,7 @@ timetable of one of her habits, and `CLONES` the numbers for her clones, which b
 
 <!-- code: apps/desktop/src/shared/character.ts#HabitKind,Habit,HABIT_LIST,Fidget,HABITS,FIDGETS,Pose,FIDGET_MS,isFidget -->
 
-[`src/shared/character.ts`, lines 6–322](../../apps/desktop/src/shared/character.ts#L6-L322)
+[`src/shared/character.ts`, lines 6–326](../../apps/desktop/src/shared/character.ts#L6-L326)
 
 ```ts
 /**
@@ -822,7 +822,7 @@ the main process plays them on purpose (`BubbleController.act()` and `teleport()
 
 <!-- code: apps/desktop/src/shared/character.ts#VISION -->
 
-[`src/shared/character.ts`, lines 324–335](../../apps/desktop/src/shared/character.ts#L324-L335)
+[`src/shared/character.ts`, lines 328–339](../../apps/desktop/src/shared/character.ts#L328-L339)
 
 ```ts
 /**
@@ -861,7 +861,7 @@ pages. Each entry is a `[from, to]` pair:
 
 <!-- code: apps/desktop/src/shared/character.ts#CLONES -->
 
-[`src/shared/character.ts`, lines 350–354](../../apps/desktop/src/shared/character.ts#L350-L354)
+[`src/shared/character.ts`, lines 354–358](../../apps/desktop/src/shared/character.ts#L354-L358)
 
 ```ts
 /**

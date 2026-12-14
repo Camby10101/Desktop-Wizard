@@ -14,12 +14,13 @@ export interface BattleDeps {
 }
 
 /** How tall the battle's strip is, against her window's: room for the monsters' tumbles. */
-const STRIP_HEIGHT = 1.7
+const STRIP_HEIGHT = 1.9
 
 /**
  * Her battle with monsters (shared/battle.ts): getting one ready plans it where she stands and
- * opens its window, where the monsters and her spells are drawn; the performance holds her where
- * she stands, in the battle's poses, until it's over (or she's clicked or picked up).
+ * opens its window, where the monsters, their attacks, her shield and her spells are drawn; the
+ * performance holds her where she stands (pushed back a step as each blow lands on her shield), in
+ * the battle's poses, until it's over (or she's clicked or picked up).
  */
 export class Battle {
   constructor(private readonly deps: BattleDeps) {}
@@ -36,7 +37,14 @@ export class Battle {
     return {
       at: (t) => {
         const frame = battleFrame(plan, t)
-        return frame.done ? null : { x: standing.box.x, y: standing.box.y, pose: frame.her }
+        // Where she stands, pushed back a little as a blow lands on her shield.
+        return frame.done
+          ? null
+          : {
+              x: Math.round(standing.box.x + frame.her.push),
+              y: standing.box.y,
+              pose: frame.her.pose,
+            }
       },
       end: () => window.close(),
     }

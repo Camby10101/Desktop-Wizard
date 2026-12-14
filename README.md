@@ -113,9 +113,10 @@ name are sent on to it.
   dragged, and drops her if it's minimised or closed; click her in it and she goes straight back
   home), does tricks with the taskbar's icons (carrying one about, juggling three, swapping two and
   swapping them back, sitting on one, sneezing one flying, a wand tap), or watches the pointer for
-  ten seconds. Just as rarely, three little monsters (a slime, a walking toadstool and a flying imp)
-  come along the taskbar from the far side of the screen; she faces them, knocks each one tumbling
-  back off the screen with a magic bolt, and hops for joy. The
+  ten seconds. Just as rarely, three little monsters (a slime, a mushroom brute and a flying imp)
+  come along the taskbar from the far side of the screen and attack her (a spat glob, a shockwave of
+  rock spikes, a ball of fire); she blocks each blow with a magic shield, knocks each one tumbling
+  back off the screen with a bolt, and hops for joy. The
   tricks are pretend: copies of the icons, cut from a screenshot that never leaves the PC, are drawn
   over the taskbar; nothing on it really moves. She yawns late at night (10pm to 6am), and throws
   confetti on Friday evenings (4pm to 8pm). With nobody at the PC for five minutes (no mouse or

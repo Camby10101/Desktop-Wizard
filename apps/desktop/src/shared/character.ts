@@ -291,6 +291,8 @@ export const SNOOZE = { afterMs: 5 * 60_000, wakeMs: 1500 } as const
  * - `ready-left`, `ready-right`: facing monsters that way (her battle: shared/battle.ts), seen
  *   diagonally, her hand out toward them with a glow charging in it.
  * - `cast-left`, `cast-right`: casting a bolt at them: a thrust of her hand, the glow flaring.
+ * - `block-left`, `block-right`: her hand thrown up toward them, holding up a shield of magic
+ *   against their blow (the shield's drawn by the battle's page), braced behind it.
  * - `snooze`: sitting asleep, head nodding, z's floating up (nobody's been at the PC a while).
  */
 export const HELD_POSES = [
@@ -304,6 +306,8 @@ export const HELD_POSES = [
   'ready-right',
   'cast-left',
   'cast-right',
+  'block-left',
+  'block-right',
 ] as const
 export type HeldPose = (typeof HELD_POSES)[number]
 

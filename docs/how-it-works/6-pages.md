@@ -50,7 +50,7 @@ requests. **Used by:** the windows (each loads `index.html?view=…`).
 | `screensaver`     | `ScreenSaverView` | the fade to white, then the sunset or the falling stars (`lib/screensaver/`)                 |
 | `familiar`        | `FamiliarView`    | her black cat (`character/cat.ts`, moved by `lib/familiar.ts`)                               |
 | `trick`           | `TrickView`       | the taskbar's icons out of their buttons, and covers over the buttons                        |
-| `battle`          | `BattleView`      | the monsters of her battle, her bolts and their bursts (`shared/battle.ts`)                  |
+| `battle`          | `BattleView`      | her battle: the monsters and their blows, her shield and bolts (`shared/battle.ts`)          |
 
 The passive pages are told everything in their address (where she is, her size, when it began) and
 then draw on their own, usually on a `<canvas>`, a frame at a time with `requestAnimationFrame`.

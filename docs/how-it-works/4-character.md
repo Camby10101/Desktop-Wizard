@@ -571,22 +571,42 @@ stand while it arrives, then sit with it. The Summon familiar spell starts it fo
 ### battle.ts and shared/battle.ts — her battle with monsters
 
 `planBattle()` works out a battle where she stands: the side the monsters come from (the far side
-of her screen, where there's room), and for each of the three (a slime, a toadstool, an imp, in a
-random order) how long it takes to come on (three to four seconds, however far) and where it stops,
-150 DIPs or more from her. `battleFrame(plan, t)` is the whole battle as a function of the time:
-her pose (startled, then `ready-left` or `-right`, `cast-…` at each monster in turn as it stops,
-and a hop once they're all gone), where each monster is (coming, waiting, or knocked tumbling back
-off the screen in an arc), her bolts in flight and the bursts where they hit.
+of her screen, where there's room), and for each of the three (a slime, a mushroom brute, an imp, in
+a random order) how long it takes to come on (three to four seconds, however far) and where it
+stops, each a little farther from her than the last. `battleFrame(plan, t)` is the whole battle as a
+function of the time. Each monster comes on (the slime hopping, the brute waddling, the imp flying),
+squares up to her and attacks: the slime spits a glob of itself, the brute jumps and pounds the
+ground to send a shockwave of rock spikes along it, and the imp calls up a ball of fire over its
+head and hurls it. She throws up a shield (the `block-left` or `-right` pose), the blow bursts on it
+and pushes her back a step, and she answers with a bolt. The hit freezes the monster for a moment,
+flashing white, before it's knocked tumbling back off the screen, turning over as it goes; the
+heaviest blows shake the strip a little. Once they're all gone she hops.
 
 ```ts
-const cast = Math.max(arrive, free) // she casts once it's stopped, and she's done with the last
-free = cast + BATTLE.castMs
-const launch = cast + BATTLE.launchMs // the bolt leaves her hand
-const hit = launch + flight // and flies at BATTLE.boltSpeed to the monster's middle
-return { enter, arrive, cast, launch, hit, gone: hit + BATTLE.flyMs }
+const windup = Math.max(arrive + BATTLE.tauntMs, free) // not till she's done with the last one
+const release = windup + shape.windupMs
+const launch = release + shape.strike * BATTLE.attackMs // its blow leaves it
+const impact = launch + flight // and lands on her shield
+const lowered = impact + BATTLE.guardMs
+const cast = lowered + BATTLE.counterMs // she answers
+const hit = cast + BATTLE.launchMs + boltFlight
+const knocked = hit + BATTLE.hitStopMs // frozen, flashing, then away
 ```
 
+The moments are worked out once per plan (`timetableOf`), with every burst, puff of dust and
+shake as an event at a time and place; `battleFrame()` reads them back for any `t`.
+
 `Battle.prepare()` opens a `battle` window, a strip along the bottom of her screen, with the plan and
-the time it began in its address, and returns a performance whose `at(t)` is her pose from the same
-`battleFrame()`; `BattleView` draws the monsters and the spells from it. Both work from the same
-plan and clock, so her casts and the bolts stay in step without any messages between them.
+the time it began in its address, and returns a performance whose `at(t)` is her pose (and her push
+back) from the same `battleFrame()`. `BattleView` draws the rest from it. Both work from the same
+plan and clock, so her shield, her casts and the bolts stay in step without any messages between
+them.
+
+The monsters are drawn in pixels the size of hers, but not by hand: `lib/battle/sculpt.ts` builds
+each frame from rounded 3D parts (balls, tubes, flat plates for wings), lit from the upper left, with
+shadows where one part sits in front of another, a rim of light on the far edge, gloss on the wet
+and polished parts, dithering between tones and a dark outline. `lib/battle/monsters.ts` poses each
+monster's parts as a function of its action (`walk`, `idle`, `windup`, `attack`, `recover`, `hurt`,
+`tumble`) and how far through it is, sculpted once as the battle starts. A face is pixels laid over
+the head or body, shown only where that part is nearest (so an arm in front hides it) and only while
+the monster faces us. `lib/battle/effects.ts` paints the blows, her shield and bolts, and the bursts.

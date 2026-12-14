@@ -10685,11 +10685,11 @@ export const SNOOZE_MOVES = {
 
 <!-- code: apps/desktop/src/renderer/src/character/moves/performances.ts -->
 
-[`src/renderer/src/character/moves/performances.ts`, lines 1–226](../../apps/desktop/src/renderer/src/character/moves/performances.ts#L1-L226)
+[`src/renderer/src/character/moves/performances.ts`, lines 1–258](../../apps/desktop/src/renderer/src/character/moves/performances.ts#L1-L258)
 
 ```ts
 // Her performances' poses (HELD_POSES): watching the pointer, peeking round a window, waving
-// through a portal, and her battle with monsters.
+// through a portal, and her battle with monsters (ready, casting, and blocking with a shield).
 
 import { PORTAL } from '@shared/character'
 import { BATTLE } from '@shared/battle'
@@ -10749,6 +10749,36 @@ export function cast(): Key[] {
         { shoulder: 1.15 + 0.4 * thrust, elbow: 0.35 - 0.35 * thrust },
         { shoulder: 0.35, elbow: 0.5 },
       ],
+    }
+  })
+}
+
+/**
+ * Holding up a shield of magic against a monster's blow (her battle; the shield's drawn by the
+ * battle's page), seen diagonally: her near hand thrown up toward it, palm out, the glow blazing in
+ * it; her other hand clenched back, her feet braced apart, leaning back into it, trembling a little
+ * with the strain.
+ */
+export function block(): Key[] {
+  return Array.from({ length: 6 }, (_, i) => {
+    const shake = i % 2 ? 0.02 : -0.02
+    return {
+      pose: {
+        view: 'diagonal',
+        face: 'chant',
+        lean: -0.06 + shake * 0.5,
+        charge: 1,
+        wind: -1,
+        arms: [
+          { shoulder: 1.5 + shake, elbow: 0.12 },
+          { shoulder: 0.15, elbow: 1.1 },
+        ],
+        legs: [
+          { hip: 0.22, knee: 0.15 },
+          { hip: -0.18, knee: 0.05 },
+        ],
+      },
+      ms: 60,
     }
   })
 }
@@ -10913,6 +10943,8 @@ export const PERFORMANCE_MOVES = {
   'ready-right': repeating(ready),
   'cast-left': once(cast),
   'cast-right': once(cast),
+  'block-left': repeating(block),
+  'block-right': repeating(block),
 } satisfies Moves
 ```
 
