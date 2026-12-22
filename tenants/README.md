@@ -38,7 +38,10 @@ A folder contains:
   (`….apps.googleusercontent.com`) and `clientSecret` (a desktop client's isn't really secret; see
   the guide). Needed by the `mail` action. With an empty `clientId` the Mail page says signing in
   isn't set up yet, and the Google apps page opens apps without choosing an account. How to get
-  them: [docs/GOOGLE_SETUP.md](../docs/GOOGLE_SETUP.md).
+  them: [docs/GOOGLE_SETUP.md](../docs/GOOGLE_SETUP.md). To keep them out of git, put them instead
+  in a `google.local.json` beside `tenant.json` (`{ "clientId": …, "clientSecret": … }`), which git
+  ignores and the build reads in place of `google`. The edition for anyone does that, so its
+  `tenant.json` has them empty.
 
 `updates`: where **Check for updates** in Settings looks: `repo`, the public GitHub repository
 whose releases carry the installer (`"Camby10101/Desktop-Wizard"`), and `publicKey`, the release

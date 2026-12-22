@@ -56,7 +56,9 @@ read-only. **Used by:** `index.ts`, which makes both, and `ipc.ts`.
 To read anyone's mail the app needs Google's permission, so each edition has its own **OAuth
 client** in Google Cloud: `google.clientId` in `tenant.json`, and `google.clientSecret`, which
 Google hands out for desktop apps but doesn't treat as a secret (an app installed on people's PCs
-can't keep one; PKCE is what protects the sign-in). [GOOGLE_SETUP.md](../GOOGLE_SETUP.md) says how
+can't keep one; PKCE is what protects the sign-in). The edition for anyone keeps both in a
+`google.local.json` beside `tenant.json` instead, which git ignores and the build reads in place of
+`google`, so its public repository doesn't hold them. [GOOGLE_SETUP.md](../GOOGLE_SETUP.md) says how
 to make one. Until there's a client ID, the account's state is `not-set-up` and the Mail page says
 so; the Google apps page still works, opening each app in whichever account the browser picks.
 

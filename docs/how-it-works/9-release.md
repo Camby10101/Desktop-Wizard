@@ -41,6 +41,9 @@ release
 Node, the pages for Chromium (with React and Tailwind). It defines two import shortcuts used
 everywhere, `@shared` for `src/shared` and `@tenant` for `tenants/<TENANT>`, so the build bakes in
 exactly one tenant, chosen by the `TENANT` environment variable (`desktop-wizard` if it isn't set).
+For the main process it also reads the tenant's `google.local.json` if there is one (the Google
+client, which git ignores so the public repository doesn't hold it) and hands it over as
+`__LOCAL_GOOGLE_CLIENT__`.
 `npm run dev` runs the same build in watch mode, reloading the pages as you save.
 
 ## 39. electron-builder: the installer

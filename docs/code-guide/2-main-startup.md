@@ -116,12 +116,12 @@ The link above each piece opens the full source.
 
 <!-- code: apps/desktop/src/main/index.ts#start.devOverride,loaded,tenant -->
 
-[`src/main/index.ts`, lines 122–126](../../apps/desktop/src/main/index.ts#L122-L126)
+[`src/main/index.ts`, lines 122–131](../../apps/desktop/src/main/index.ts#L122-L131)
 
 ```ts
 const devOverride = await readDevOverride()
 
-const loaded = withDevOverride(TenantSchema.parse(tenantConfig), devOverride)
+const loaded = withDevOverride(TenantSchema.parse(bundled), devOverride)
 
 // Updating from GitHub installs Windows' installer: not on a Mac yet (docs/MAC.md), where Check
 // for updates isn't offered.
@@ -133,10 +133,15 @@ const tenant = FEATURES.updates ? loaded : { ...loaded, updates: undefined }
 - `await readDevOverride()`: in a dev run, a JSON file can change the start page, the Google
   client and where updates come from (see [`readDevOverride()`](#readdevoverride)). In an installed
   build, or without the file, it's `null`.
-- `TenantSchema.parse(tenantConfig)`: `tenantConfig` is the bundled `tenant.json` (the `@tenant`
-  import shortcut points at `tenants/<TENANT>/`). TypeScript only checks it at build time, so it's
-  checked again here against the schema in `tenant.ts`. A bad config throws and the app doesn't
-  start.
+- `bundled`: `tenantConfig` is the bundled `tenant.json` (the `@tenant` import shortcut points at
+  `tenants/<TENANT>/`). If the build found the edition's `google.local.json`, its Google client
+  takes the place of `tenant.json`'s `google`. `__LOCAL_GOOGLE_CLIENT__` is put in by
+  `electron.vite.config.ts` at build time: the file's contents, or `null` without one. Git ignores
+  the file, so a public repository needn't hold the client secret
+  ([GOOGLE_SETUP.md](../GOOGLE_SETUP.md)).
+- `TenantSchema.parse(bundled)`: TypeScript only checks `tenant.json` at build time (and not the
+  local file at all), so it's checked again here against the schema in `tenant.ts`. A bad config
+  throws and the app doesn't start.
 - `withDevOverride(...)`: the tenant with the dev run's overrides, checked again as a whole (see
   [`withDevOverride()`](#withdevoverride)); without overrides, the tenant unchanged.
 - `FEATURES.updates ? loaded : { ...loaded, updates: undefined }`: Check for updates only where
@@ -155,7 +160,7 @@ const tenant = FEATURES.updates ? loaded : { ...loaded, updates: undefined }
 
 <!-- code: apps/desktop/src/main/index.ts#start.userData,screenshotsDir,actionCount,log,notes,settings -->
 
-[`src/main/index.ts`, lines 130–141](../../apps/desktop/src/main/index.ts#L130-L141)
+[`src/main/index.ts`, lines 135–146](../../apps/desktop/src/main/index.ts#L135-L146)
 
 ```ts
 const userData = app.getPath('userData')
@@ -194,7 +199,7 @@ const settings = new SettingsService(join(userData, 'preferences.json'), screens
 
 <!-- code: apps/desktop/src/main/index.ts#start.bubbleWindow,panelWindow,windows,stopKeepingOnTop,windowsReady,broadcast -->
 
-[`src/main/index.ts`, lines 147–160](../../apps/desktop/src/main/index.ts#L147-L160)
+[`src/main/index.ts`, lines 152–165](../../apps/desktop/src/main/index.ts#L152-L165)
 
 ```ts
 const bubbleWindow = createOverlayWindow('bubble', { width: box, height: box + headroom })
@@ -260,7 +265,7 @@ included. By the time a page's request is handled, its handler has been register
 
 <!-- code: apps/desktop/src/main/index.ts#start.openOverlay,familiar,vision,effects -->
 
-[`src/main/index.ts`, lines 162–191](../../apps/desktop/src/main/index.ts#L162-L191)
+[`src/main/index.ts`, lines 167–196](../../apps/desktop/src/main/index.ts#L167-L196)
 
 ```ts
 /**
@@ -364,7 +369,7 @@ gathers them for the controller. They're covered with the rest of her in [The bu
 
 <!-- code: apps/desktop/src/main/index.ts#start.bubble -->
 
-[`src/main/index.ts`, lines 303–337](../../apps/desktop/src/main/index.ts#L303-L337)
+[`src/main/index.ts`, lines 308–342](../../apps/desktop/src/main/index.ts#L308-L342)
 
 ```ts
 const bubble = new BubbleController({
@@ -473,7 +478,7 @@ here.
 
 <!-- code: apps/desktop/src/main/index.ts#start.clones,castSpell -->
 
-[`src/main/index.ts`, lines 353–409](../../apps/desktop/src/main/index.ts#L353-L409)
+[`src/main/index.ts`, lines 358–414](../../apps/desktop/src/main/index.ts#L358-L414)
 
 ```ts
 // Her clones: a window along the taskbar.
@@ -548,7 +553,7 @@ the Spells menu.
 
 <!-- code: apps/desktop/src/main/index.ts#start.screenSaver -->
 
-[`src/main/index.ts`, lines 361–389](../../apps/desktop/src/main/index.ts#L361-L389)
+[`src/main/index.ts`, lines 366–394](../../apps/desktop/src/main/index.ts#L366-L394)
 
 ```ts
 // The screen saver: a window over the whole of every display, in front of the taskbar too (from
@@ -629,7 +634,7 @@ check; their pages call in only to say the user is back, which `registerIpc()` a
 
 <!-- code: apps/desktop/src/main/index.ts#start.screenshots,notify,copyScreenshots -->
 
-[`src/main/index.ts`, lines 411–432](../../apps/desktop/src/main/index.ts#L411-L432)
+[`src/main/index.ts`, lines 416–437](../../apps/desktop/src/main/index.ts#L416-L437)
 
 ```ts
 const screenshots = new ScreenshotService(screenshotsDir, () =>
@@ -686,7 +691,7 @@ const copyScreenshots = async (paths: string[]) => {
 
 <!-- code: apps/desktop/src/main/index.ts#start.claudeDesktop -->
 
-[`src/main/index.ts`, lines 434–450](../../apps/desktop/src/main/index.ts#L434-L450)
+[`src/main/index.ts`, lines 439–455](../../apps/desktop/src/main/index.ts#L439-L455)
 
 ```ts
 const claudeDesktop = new ClaudeDesktop({
@@ -744,7 +749,7 @@ which is what lets `tests/claudeDesktop.test.ts` replace them with fakes.
 
 <!-- code: apps/desktop/src/main/index.ts#start.netFetch,updater,openBrowser -->
 
-[`src/main/index.ts`, lines 451–487](../../apps/desktop/src/main/index.ts#L451-L487)
+[`src/main/index.ts`, lines 456–492](../../apps/desktop/src/main/index.ts#L456-L492)
 
 ```ts
 // Electron's fetch, so a proxy set in Windows is used.
@@ -836,7 +841,7 @@ const openBrowser = (url: string) => shell.openExternal(url)
 
 <!-- code: apps/desktop/src/main/index.ts#start.googleStatus,google,mailMemoryPath,mail -->
 
-[`src/main/index.ts`, lines 489–527](../../apps/desktop/src/main/index.ts#L489-L527)
+[`src/main/index.ts`, lines 494–532](../../apps/desktop/src/main/index.ts#L494-L532)
 
 ```ts
 // The Google account, and its Gmail inbox, which is checked in the background while signed in.
@@ -932,7 +937,7 @@ where they're given what they need.
 
 <!-- code: apps/desktop/src/main/index.ts#start.onDisplayChange -->
 
-[`src/main/index.ts`, lines 583–587](../../apps/desktop/src/main/index.ts#L583-L587)
+[`src/main/index.ts`, lines 588–592](../../apps/desktop/src/main/index.ts#L588-L592)
 
 ```ts
 const onDisplayChange = () => {
@@ -988,7 +993,7 @@ Everything else in this part of `start()` is plain statements:
 
 <!-- code: apps/desktop/src/main/index.ts#start.shuttingDown -->
 
-[`src/main/index.ts`, lines 592–593](../../apps/desktop/src/main/index.ts#L592-L593)
+[`src/main/index.ts`, lines 597–598](../../apps/desktop/src/main/index.ts#L597-L598)
 
 ```ts
 // Save the text box before quitting. before-quit fires again after the second app.quit().
@@ -1034,7 +1039,7 @@ lost before the window shows.
 
 <!-- code: apps/desktop/src/main/index.ts#start.stopWatchingFront -->
 
-[`src/main/index.ts`, lines 621–635](../../apps/desktop/src/main/index.ts#L621-L635)
+[`src/main/index.ts`, lines 626–640](../../apps/desktop/src/main/index.ts#L626-L640)
 
 ```ts
 // For its first ten minutes, make sure the bubble isn't stuck behind other apps' windows (a
@@ -1078,7 +1083,7 @@ nothing (`() => {}`).
 
 <!-- code: apps/desktop/src/main/index.ts#safeStorageEncryptor -->
 
-[`src/main/index.ts`, lines 639–644](../../apps/desktop/src/main/index.ts#L639-L644)
+[`src/main/index.ts`, lines 644–649](../../apps/desktop/src/main/index.ts#L644-L649)
 
 ```ts
 /** Windows DPAPI through Electron: only this Windows user can decrypt what it encrypts. */
@@ -1106,7 +1111,7 @@ The encryption `SecretStore` uses for the saved Google sign-in. `SecretStore` on
 
 <!-- code: apps/desktop/src/main/index.ts#readDevOverride -->
 
-[`src/main/index.ts`, lines 646–654](../../apps/desktop/src/main/index.ts#L646-L654)
+[`src/main/index.ts`, lines 651–659](../../apps/desktop/src/main/index.ts#L651-L659)
 
 ```ts
 /**
@@ -1138,7 +1143,7 @@ own, or a test server in place of Google, without editing `tenant.json`.
 
 <!-- code: apps/desktop/src/main/index.ts#withDevOverride -->
 
-[`src/main/index.ts`, lines 656–667](../../apps/desktop/src/main/index.ts#L656-L667)
+[`src/main/index.ts`, lines 661–672](../../apps/desktop/src/main/index.ts#L661-L672)
 
 ```ts
 /** tenant.json with a dev run's overrides (see readDevOverride). */
@@ -1177,7 +1182,7 @@ As its comment says, `tenant.json` with a dev run's overrides.
 
 <!-- code: apps/desktop/src/main/index.ts#toArea,electronDisplays -->
 
-[`src/main/index.ts`, lines 669–684](../../apps/desktop/src/main/index.ts#L669-L684)
+[`src/main/index.ts`, lines 674–689](../../apps/desktop/src/main/index.ts#L674-L689)
 
 ```ts
 /** Electron's `screen`, in the shape the bubble controller uses. All coordinates are DIPs. */
@@ -1224,7 +1229,7 @@ method is called, which happens after `start()` has begun. `Performances` uses t
 
 <!-- code: apps/desktop/src/main/index.ts#fail -->
 
-[`src/main/index.ts`, lines 686–690](../../apps/desktop/src/main/index.ts#L686-L690)
+[`src/main/index.ts`, lines 691–695](../../apps/desktop/src/main/index.ts#L691-L695)
 
 ```ts
 function fail(error: unknown): void {
@@ -4357,12 +4362,18 @@ understand the build-time features `tray.ts` uses, which plain TypeScript doesn'
 
 <!-- code: apps/desktop/src/main/env.d.ts -->
 
-[`src/main/env.d.ts`, lines 1–3](../../apps/desktop/src/main/env.d.ts#L1-L3)
+[`src/main/env.d.ts`, lines 1–9](../../apps/desktop/src/main/env.d.ts#L1-L9)
 
 ```ts
 // Vite's additions to TypeScript for the main process, e.g. import.meta.glob and `?asset` imports.
 /// <reference types="vite/client" />
 /// <reference types="electron-vite/node" />
+
+/**
+ * The edition's Google client from tenants/<TENANT>/google.local.json (kept out of git), or null
+ * without one. Put in by electron.vite.config.ts at build time.
+ */
+declare const __LOCAL_GOOGLE_CLIENT__: unknown
 ```
 
 <!-- /code -->

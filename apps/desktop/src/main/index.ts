@@ -120,7 +120,12 @@ if (refusedSwitches.length) {
 
 async function start(): Promise<void> {
   const devOverride = await readDevOverride()
-  const loaded = withDevOverride(TenantSchema.parse(tenantConfig), devOverride)
+  // The edition's Google client, if it's kept out of git in google.local.json, in place of
+  // tenant.json's (see electron.vite.config.ts).
+  const bundled = __LOCAL_GOOGLE_CLIENT__
+    ? { ...tenantConfig, google: __LOCAL_GOOGLE_CLIENT__ }
+    : tenantConfig
+  const loaded = withDevOverride(TenantSchema.parse(bundled), devOverride)
   // Updating from GitHub installs Windows' installer: not on a Mac yet (docs/MAC.md), where Check
   // for updates isn't offered.
   const tenant = FEATURES.updates ? loaded : { ...loaded, updates: undefined }

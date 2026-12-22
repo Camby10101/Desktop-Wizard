@@ -510,6 +510,9 @@ All in `apps/desktop/`.
 - `electron.vite.config.ts`: Build config for electron-vite, which compiles the three parts (main,
   preload, renderer). Defines the import shortcuts `@shared` → `src/shared` and `@tenant` →
   `tenants/<TENANT>`, turns on React and Tailwind for the renderer, and minifies the renderer.
+  For the main process it also reads the tenant's git-ignored `google.local.json`, if there is
+  one, into `__LOCAL_GOOGLE_CLIENT__` (used by `start()` in `src/main/index.ts`; see
+  [GOOGLE_SETUP.md](../GOOGLE_SETUP.md)).
 - `electron-builder.cjs`: Installer config: app ID, product name, include only the built `out/`
   folder, use the tenant's `icon.png` (or, without one, its `logo.png`) as the icon, build a
   per-user one-click NSIS installer (`Desktop Wizard-Setup-<version>.exe`) into `dist/`, and, for

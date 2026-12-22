@@ -3,7 +3,7 @@
 Desktop Wizard's **Mail** page reads the person's Gmail, and its **Google apps** page opens Google's
 apps in their account. Both need people to sign in to Google, and for that Google needs to know
 the app: a **Google Cloud project** with an **OAuth client** for a desktop app. Its client ID goes
-in `tenant.json`. Until then, the Mail page says it needs a Google client ID, and the Google apps
+in the edition's folder (step 4). Until then, the Mail page says it needs a Google client ID, and the Google apps
 page still works, just without opening the apps in a particular account.
 
 It takes about 15 minutes, in the [Google Cloud console](https://console.cloud.google.com/), with
@@ -71,17 +71,31 @@ Then:
 
 A desktop app's "client secret" isn't really secret: anyone can pull it out of an installed app,
 and Google knows that. What protects the sign-in is PKCE and the loopback address. It's fine for
-it to be in `tenant.json` and so in the installer.
+it to be in the installer.
 
 ## 4. Give them to Desktop Wizard
 
-In `tenants/desktop-wizard/tenant.json` (or your own edition's):
+Put them in `tenants/desktop-wizard/google.local.json` (or in your own edition's folder), a file
+of their own that git ignores:
 
 ```json
-"google": {
+{
   "clientId": "1234567890-abc123.apps.googleusercontent.com",
   "clientSecret": "GOCSPX-…"
 }
+```
+
+The build reads it in place of `tenant.json`'s `google` (`electron.vite.config.ts`), so the client
+goes into the installer but not into the repository. That matters for a public repository: even
+though the secret isn't really secret, GitHub blocks a push that contains one, and scanners flag
+it. Keep a copy somewhere safe, such as a password manager, to build on another PC. A build
+without the file (GitHub's Mac build, say) uses `tenant.json`'s `google`, which is empty for this
+edition, so its Mail page says signing in isn't set up.
+
+In a private repository you can put them straight in `tenant.json` instead:
+
+```json
+"google": { "clientId": "….apps.googleusercontent.com", "clientSecret": "GOCSPX-…" }
 ```
 
 Rebuild (`npm run dist`) or restart `npm run dev`.
@@ -130,8 +144,8 @@ The Google apps page and Ask don't depend on any of this: only Mail reads anythi
 
 ## When it goes wrong
 
-- **The Mail page says signing in with Google isn't set up in this copy:** `google.clientId` is
-  empty in the build's `tenant.json`. Fill it in (step 4) and rebuild.
+- **The Mail page says signing in with Google isn't set up in this copy:** the build found no
+  client ID, in `google.local.json` or in `tenant.json`. Add it (step 4) and rebuild.
 - **"Access blocked: … has not completed the Google verification process" or "access_denied":**
   that account isn't a test user. Add it (step 2) or move the project to Internal.
 - **"Gmail isn't turned on for this app's Google Cloud project":** enable the Gmail API (step 1) in

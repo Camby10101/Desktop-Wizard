@@ -5,3 +5,5 @@ coverage/
 *.log
 .DS_Store
 .vite/
+# An edition's Google OAuth client, kept out of the public repository (docs/GOOGLE_SETUP.md).
+tenants/*/google.local.json
