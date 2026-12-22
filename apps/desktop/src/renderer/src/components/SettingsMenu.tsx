@@ -3,16 +3,15 @@ import {
   Eraser,
   FolderOpen,
   LoaderCircle,
+  LogIn,
   LogOut,
-  Unplug,
-  MessageSquarePlus,
   Trash2,
   type LucideIcon,
 } from 'lucide-react'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { UI, type CharacterSize, type Corner, type PanelLayout } from '@shared/geometry'
 import { OS_FEATURES } from '@shared/platform'
-import type { Branding, Effort, Habits, Settings, SignedInUser, UpdateState } from '@shared/types'
+import type { Branding, GoogleState, Habits, Settings, UpdateState } from '@shared/types'
 import { useFitInWindow } from '../hooks/useFitInWindow'
 import { anchored } from '../lib/anchor'
 import { cn } from '../lib/cn'
@@ -20,12 +19,6 @@ import { RobeColorControl } from './RobeColorControl'
 import { SizeControl } from './SizeControl'
 
 const CONFIRM_MS = 3000
-
-const EFFORTS: { value: Effort; label: string; hint: string }[] = [
-  { value: 'low', label: 'Fast', hint: 'Quick answers' },
-  { value: 'medium', label: 'Balanced', hint: 'Thinks a little longer' },
-  { value: 'high', label: 'Thorough', hint: 'Thinks hardest; slower' },
-]
 
 /** The menu that opens beside the gear icon, on the side facing the middle of the screen. */
 export function SettingsMenu(props: {
@@ -39,11 +32,10 @@ export function SettingsMenu(props: {
   size: CharacterSize
   branding: Branding
   version: string
-  /** Who's signed in, or null when nobody is. */
-  user: SignedInUser | null
-  /** Who's connected to Atlassian, or null when nobody is. */
-  atlassianUser: { name: string; email?: string } | null
-  onDisconnectAtlassian: () => void
+  /** The Google account: who's signed in, if anyone. */
+  google: GoogleState
+  onSignInToGoogle: () => void
+  onSignOutOfGoogle: () => void
   /** Check for updates, as it stands. */
   update: UpdateState
   onCheckForUpdates: () => void
@@ -52,22 +44,19 @@ export function SettingsMenu(props: {
   onSetHabits: (habits: Partial<Habits>) => void
   onSetRobeColor: (color: string | null) => void
   onToggleAutoStart: () => void
-  onSetEffort: (effort: Effort) => void
   onToggleAutoSend: () => void
   onToggleHideInFullScreen: () => void
-  onSignOut: () => void
   onOpenScreenshotsFolder: () => void
-  onNewConversation: () => void
   onClearText: () => void
   onUninstall: () => void
 }) {
-  // "New conversation" (or "Clear text box") needs a second click within a few seconds.
-  const [confirmingNew, setConfirmingNew] = useState(false)
+  // "Clear text box" needs a second click within a few seconds.
+  const [confirmingClear, setConfirmingClear] = useState(false)
   useEffect(() => {
-    if (!confirmingNew) return
-    const timer = setTimeout(() => setConfirmingNew(false), CONFIRM_MS)
+    if (!confirmingClear) return
+    const timer = setTimeout(() => setConfirmingClear(false), CONFIRM_MS)
     return () => clearTimeout(timer)
-  }, [confirmingNew])
+  }, [confirmingClear])
   // So does "Uninstall".
   const [confirmingUninstall, setConfirmingUninstall] = useState(false)
   useEffect(() => {
@@ -82,8 +71,7 @@ export function SettingsMenu(props: {
   // Beside the gear, but never past the top of the window: it's a long menu.
   const menu = useRef<HTMLDivElement>(null)
   const fit = useFitInWindow(menu, props.offset)
-  // With Claude Desktop, the chat and its settings live there; only the text box is here.
-  const builtInChat = branding.chatApp === 'built-in'
+  const { google } = props
 
   return (
     <div
@@ -114,7 +102,7 @@ export function SettingsMenu(props: {
 
       <RobeColorControl
         color={settings.robeColor}
-        companyColor={branding.accentColor}
+        defaultColor={branding.accentColor}
         onSetColor={props.onSetRobeColor}
       />
 
@@ -173,7 +161,7 @@ export function SettingsMenu(props: {
         <Switch on={settings.autoStart} />
       </button>
 
-      {!builtInChat && features.sendInClaude && (
+      {features.sendInClaude && (
         <ToggleRow
           label="Send in Claude automatically"
           hint={settings.autoSend ? 'Questions are sent for you' : 'You press Enter in Claude'}
@@ -182,66 +170,39 @@ export function SettingsMenu(props: {
         />
       )}
 
-      {builtInChat && (
-        <div className="px-2.5 pt-1.5 pb-2">
-          <p className="mb-1.5 text-sm">Response style</p>
-          <div
-            role="radiogroup"
-            aria-label="Response style"
-            className="flex rounded-lg bg-zinc-100 p-0.5 dark:bg-zinc-800"
-          >
-            {EFFORTS.map((option) => (
-              <button
-                key={option.value}
-                type="button"
-                role="radio"
-                aria-checked={settings.effort === option.value}
-                title={option.hint}
-                onClick={() => props.onSetEffort(option.value)}
-                className={cn(
-                  'flex-1 rounded-md py-1 text-xs font-medium',
-                  settings.effort === option.value
-                    ? 'bg-white text-zinc-900 shadow-sm dark:bg-zinc-600 dark:text-white'
-                    : 'text-zinc-500 hover:text-zinc-800 dark:hover:text-zinc-200',
-                )}
-              >
-                {option.label}
-              </button>
-            ))}
-          </div>
-        </div>
-      )}
-
       <MenuItem icon={FolderOpen} onClick={props.onOpenScreenshotsFolder}>
         Open screenshots folder
       </MenuItem>
 
       <MenuItem
-        icon={builtInChat ? MessageSquarePlus : Eraser}
-        danger={confirmingNew}
+        icon={Eraser}
+        danger={confirmingClear}
         onClick={() => {
-          if (!confirmingNew) return setConfirmingNew(true)
-          setConfirmingNew(false)
-          if (builtInChat) props.onNewConversation()
-          else props.onClearText()
+          if (!confirmingClear) return setConfirmingClear(true)
+          setConfirmingClear(false)
+          props.onClearText()
         }}
       >
-        {builtInChat
-          ? confirmingNew
-            ? 'Click again to clear the chat'
-            : 'New conversation'
-          : confirmingNew
-            ? 'Click again to clear the text'
-            : 'Clear text box'}
+        {confirmingClear ? 'Click again to clear the text' : 'Clear text box'}
       </MenuItem>
 
-      {props.user && (
+      {google.status === 'signed-in' && (
         <div className="mt-1 border-t border-black/10 pt-1 dark:border-white/10">
-          <p className="truncate px-2.5 pt-1 text-[11px] text-zinc-500" title={props.user.email}>
-            Signed in as {props.user.name ?? props.user.email ?? 'you'}
+          <p className="truncate px-2.5 pt-1 text-[11px] text-zinc-500" title={google.user.email}>
+            Signed in to Google as {google.user.email}
           </p>
-          <MenuItem icon={LogOut} onClick={props.onSignOut}>
-            Log out
+          <MenuItem icon={LogOut} onClick={props.onSignOutOfGoogle}>
+            Sign out of Google
+          </MenuItem>
+        </div>
+      )}
+      {google.status === 'signed-out' && (
+        <div className="mt-1 border-t border-black/10 pt-1 dark:border-white/10">
+          <MenuItem icon={LogIn} onClick={props.onSignInToGoogle}>
+            <span className="min-w-0">
+              Sign in with Google
+              <span className="block text-[11px] text-zinc-500">To read your Gmail here</span>
+            </span>
           </MenuItem>
         </div>
       )}
@@ -252,20 +213,6 @@ export function SettingsMenu(props: {
           version={props.version}
           onCheck={props.onCheckForUpdates}
         />
-      )}
-
-      {props.atlassianUser && (
-        <div className="mt-1 border-t border-black/10 pt-1 dark:border-white/10">
-          <p
-            className="truncate px-2.5 pt-1 text-[11px] text-zinc-500"
-            title={props.atlassianUser.email}
-          >
-            Connected to Atlassian as {props.atlassianUser.name}
-          </p>
-          <MenuItem icon={Unplug} onClick={props.onDisconnectAtlassian}>
-            Disconnect Atlassian
-          </MenuItem>
-        </div>
       )}
 
       <div className="mt-1 border-t border-black/10 pt-1 dark:border-white/10">
@@ -287,7 +234,7 @@ export function SettingsMenu(props: {
       </div>
 
       <div className="mt-1 border-t border-black/10 px-2.5 pt-1.5 pb-0.5 text-[11px] text-zinc-500 dark:border-white/10">
-        {branding.appName} {props.version} · {branding.companyName}
+        {branding.appName} {props.version}
       </div>
     </div>
   )

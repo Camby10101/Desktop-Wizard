@@ -5,7 +5,7 @@ export default defineConfig({
   resolve: {
     alias: {
       '@shared': resolve(__dirname, 'src/shared'),
-      '@tenant': resolve(__dirname, '../../tenants/morse-micro'),
+      '@tenant': resolve(__dirname, '../../tenants/desktop-wizard'),
     },
   },
   test: {

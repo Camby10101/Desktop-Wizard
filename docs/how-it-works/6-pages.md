@@ -40,17 +40,17 @@ requests. **Used by:** the windows (each loads `index.html?view=…`).
 
 `main.tsx` reads `view` from the page's address and shows the matching view:
 
-| View              | Page              | What it draws                                                                                |
-| ----------------- | ----------------- | -------------------------------------------------------------------------------------------- |
-| `bubble`          | `BubbleView`      | her: a button the size of her window, with `Character` in it                                 |
-| `panel` (default) | `PanelView`       | the icons (`ActionStack`) and the card: text box, Apps, Jira, service desk, settings, spells |
-| `clones`          | `ClonesView`      | ten of her, wandering the taskbar (`lib/clones.ts`)                                          |
-| `vision`          | `VisionView`      | a light falling on her, and the company's logo coming down it                                |
-| `spell`           | `SpellView`       | a spell, as pixel art on a canvas (`lib/spells/`, `lib/spellArt.ts`)                         |
-| `screensaver`     | `ScreenSaverView` | the fade to white, then the sunset or the falling stars (`lib/screensaver/`)                 |
-| `familiar`        | `FamiliarView`    | her black cat (`character/cat.ts`, moved by `lib/familiar.ts`)                               |
-| `trick`           | `TrickView`       | the taskbar's icons out of their buttons, and covers over the buttons                        |
-| `battle`          | `BattleView`      | her battle: the monsters and their blows, her shield and bolts (`shared/battle.ts`)          |
+| View              | Page              | What it draws                                                                         |
+| ----------------- | ----------------- | ------------------------------------------------------------------------------------- |
+| `bubble`          | `BubbleView`      | her: a button the size of her window, with `Character` in it                          |
+| `panel` (default) | `PanelView`       | the icons (`ActionStack`) and the card: text box, Google apps, Mail, settings, spells |
+| `clones`          | `ClonesView`      | ten of her, wandering the taskbar (`lib/clones.ts`)                                   |
+| `vision`          | `VisionView`      | a light falling on her, and a hero coming down it (`lib/heroes.ts`)                   |
+| `spell`           | `SpellView`       | a spell, as pixel art on a canvas (`lib/spells/`, `lib/spellArt.ts`)                  |
+| `screensaver`     | `ScreenSaverView` | the fade to white, then the sunset or the falling stars (`lib/screensaver/`)          |
+| `familiar`        | `FamiliarView`    | her black cat (`character/cat.ts`, moved by `lib/familiar.ts`)                        |
+| `trick`           | `TrickView`       | the taskbar's icons out of their buttons, and covers over the buttons                 |
+| `battle`          | `BattleView`      | her battle: the monsters and their blows, her shield and bolts (`shared/battle.ts`)   |
 
 The passive pages are told everything in their address (where she is, her size, when it began) and
 then draw on their own, usually on a `<canvas>`, a frame at a time with `requestAnimationFrame`.
@@ -106,19 +106,77 @@ showing before she forms out of white motes, so she never flashes up whole first
 > pointer really is over her window (`bubblePointerInside()`, which checks Windows' own pointer
 > position against her window).
 
+### PanelView and its pages
+
+The card beside her shows one thing at a time: the page the panel opens on (the tenant's
+`startPage`, the text box unless it says the Google apps), or another page in its place while that
+page's icon is on. Clicking **Google apps** or **Mail** swaps the card to that page, and clicking
+the icon again, or Esc, swaps it back. `PanelView` keeps which it is in its own state, and
+listens for the Google account and the inbox (`onGoogleState`, `onMailFeed`), so the Mail icon can
+carry a dot while there's fresh mail and the Mail page is ready the moment it's opened. Showing the
+Mail page, and leaving it, calls `mail.markSeen()`.
+
+The panel reopens on its start page, with one exception. Signing in to Google takes the user to
+their browser, which closes the panel, and the main process opens it again once the sign-in is
+over (section 21) to show how it went. So `PanelView` keeps a `signingIn` flag, set straight from
+each Google state as it arrives, and leaves the page alone while it's on:
+
+```tsx
+const takeGoogle = (next: GoogleState) => {
+  signingIn.current = next.status === 'signing-in'
+  setGoogle(next)
+}
+```
+
+```tsx
+if (mode === 'collapsed' && !signingIn.current) setView(startPage)
+```
+
+> **Why it's built this way**
+> `signingIn` is a ref set in the listener itself, not state that an effect copies later. The main
+> process sends `signing-in` to the page before the browser takes the focus and the panel closes,
+> so by the time the page hears of the closing, the flag is already on. Kept as state, it might
+> not be yet, and the user would come back to the text box instead of their inbox.
+
+Reading an email, **Ask Claude about it** turns it into a question (`questionAbout()` in
+`MailPage.tsx`: a line asking Claude to summarise it and say whether it needs anything from the
+user, then who it's from, its subject, its date and its first 9,000 characters) and hands it to
+`askAbout()`, which adds it to whatever's already in the text box and swaps back to it:
+
+```tsx
+/** A question about an email, into the text box (after anything already there), to ask Claude. */
+function askAbout(question: string) {
+  changeDraft(addToDraft(draft, question))
+  setView('ask')
+}
+```
+
+`addToDraft()` (in `src/shared/claudeDesktop.ts`) puts the question after the draft with a blank
+line between. If the two together would be longer than Claude Desktop takes (12,000 characters),
+it cuts the question short to fit, ending it in "…", and never cuts what the user wrote.
+
+Nothing is sent yet: the user reads the question, changes it if they like, and sends it to Claude
+Desktop the usual way.
+
 ### Components
 
-| Component                                               | What it is                                                                                       |
-| ------------------------------------------------------- | ------------------------------------------------------------------------------------------------ |
-| `ActionStack`                                           | the icons above her, from `tenant.json`'s `actions`; a dot on one with something new             |
-| `ChatBox`                                               | the speech-bubble text box, its tail pointing at her mouth; Open beside issue keys; Report to IT |
-| `MessageList`, `Markdown`                               | the built-in chat's messages, Claude's replies rendered as Markdown                              |
-| `AppsList`                                              | the Apps list: logos, stars, a spinner while one opens                                           |
-| `JiraPage`, `IssueView`, `ServiceDeskPage`, `PageParts` | Jira's notifications and search, one issue, and the service desk                                 |
-| `SettingsMenu`, `SizeControl`, `RobeColorControl`       | the gear's menu: light mode, size, robe colour, the switches, updates, uninstall                 |
-| `SpellsMenu`                                            | the wand's menu of eleven spells                                                                 |
-| `SignInPanel`, `AttachmentChip`                         | Sign in with JumpCloud (built-in chat); a screenshot attached to the question                    |
-| `Character`                                             | her, drawn from her frames (below)                                                               |
+| Component                                         | What it is                                                                                                                                         |
+| ------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `ActionStack`                                     | the icons above her, from `tenant.json`'s `actions`; a dot on Ask while a question waits behind it, and on Mail while fresh mail does              |
+| `ChatBox`                                         | the card: the speech-bubble text box, its tail pointing at her mouth, or a page in its place                                                       |
+| `GoogleAppsPage`                                  | Google's apps as tiles, a star on each to put it first, a search box                                                                               |
+| `MailPage`                                        | the inbox, a search of all mail, and an email opened as text, with Ask Claude about it and Open in Gmail                                           |
+| `PageParts`                                       | what the pages share: a title row, small buttons, notes, and `GoogleSignIn` (the sign-in button, waiting for the browser, or why it can't be done) |
+| `SettingsMenu`, `SizeControl`, `RobeColorControl` | the gear's menu: light mode, size, robe colour, the switches, Google sign-in, updates, uninstall                                                   |
+| `SpellsMenu`                                      | the wand's menu of eleven spells                                                                                                                   |
+| `AttachmentChip`                                  | a screenshot attached to the question                                                                                                              |
+| `Character`                                       | her, drawn from her frames (below)                                                                                                                 |
+
+> **Security**
+> The Mail page shows an email's text with React (`{mail.body}`, its lines kept with CSS's
+> `white-space: pre-wrap`), and React always puts text in as text, never as HTML. Nowhere in the
+> app is a page given HTML to insert (`dangerouslySetInnerHTML`), so whatever an email says, the
+> page shows those characters and nothing more.
 
 ## 25. character/ — her pixel art
 
@@ -246,9 +304,9 @@ rows.forEach((row, y) => {
 
 > **Why it's built this way**
 > Each letter maps to a CSS class (`PALETTE`), and `character.css` gives each class its colour. So
-> her robe and hat are just CSS: they're mixed from one variable, `--color-robe` (the company's
-> colour, or the one picked in Settings), the hat a darker mix than the robe. Changing her robe's
-> colour redraws nothing; the browser simply repaints.
+> her robe and hat are just CSS: they're mixed from one variable, `--color-robe` (the tenant's
+> accent colour, or the one picked in Settings), the hat a darker mix than the robe. Changing her
+> robe's colour redraws nothing; the browser simply repaints.
 
 > **Try it yourself**
 > In `moves/everyday.ts`, change one number in the hop (say `tween(apex, float, 100)` to `600`) and run
@@ -271,3 +329,82 @@ her clones' and the screen saver's from `hat=off` in their address.
 
 Her familiar, drawn the same way on a 32-pixel grid: a black cat with gold eyes, in six poses (sit,
 walk, loaf, groom, hop, and the puff of smoke it arrives and leaves in).
+
+#### The vision's heroes (`lib/heroes.ts`)
+
+Her rarest habit, `vision`, brings a visitor: a column of light falls on her, and a gacha-style
+hero comes down it to hover over her hat. There are six (`HEROES`), the app's own designs, each
+with an element, an outfit, something in hand and a colour of light of their own: Rinka the fire
+duelist (a sword), Yukine the frost mage (an ice crystal), Momo the bubble idol (a bubble wand),
+Kaito the storm runner (a bolt of lightning), Ciel the cat-eared tinkerer (a big spanner) and Lumi
+the star priestess (a staff topped with a star). `pickHero()` chooses one at random, never the one
+who came last time (`VisionView` remembers who in the page's `localStorage`, as
+`vision.lastHero`).
+
+They're drawn full length, in a game's proportions rather than as chibis: more than five heads
+tall and long in the leg, in a frame 49 pixels wide and 96 tall (`HERO_SIZE`), a pixel of theirs
+the size of one of hers. They aren't drawn by hand either. Like the battle's monsters (section 19),
+each is built from rounded 3D parts and sculpted into pixels by `sculpt()` from
+`lib/battle/sculpt.ts`, lit from the upper left. `figure()` makes what every hero has (a neck, a
+torso and hips, arms and hands, legs and feet, and a skirt for those who wear one) in the colours
+their outfit names; each adds their own hair, clothes and what they hold. That's in their left hand
+(Yukine's crystal floats just above hers); the right hangs at their side, or is up and waving.
+Each arm and leg is a `limb()`: tubes through its joints, in bands of material along it, so a
+sleeve can end in a cuff, or a stocking in a boot:
+
+```ts
+function limb(joints: readonly Joint[], bands: readonly Band[], group: string): Part[] {
+  …
+  const parts: Part[] = []
+  let from = 0
+  for (const [until, mat] of bands) {
+    const cuts = [from, ...marks.filter((m) => m > from && m < until), until]
+    for (let i = 0; i + 1 < cuts.length; i++) {
+      const [a, ra] = at(cuts[i]!)
+      const [b, rb] = at(cuts[i + 1]!)
+      parts.push({ kind: 'tube', a, b, ra, rb, mat, group })
+    }
+    from = until
+  }
+  return parts
+}
+```
+
+Each band runs to a fraction of the way along the limb (`until`, 0 at the shoulder or hip, 1 at
+the wrist or ankle), and is cut at every joint on the way, so it bends with the limb. All of a
+limb's parts are one group, so `sculpt()` draws no line where a cuff meets its sleeve. The hair's
+fringe is flat plates (`fringe()`), one for each lock, a little in front of the face, so the locks
+run together into one fringe that shades as one and casts a line of shadow on the forehead. Their
+eyes, blush and mouth are pixels laid on the face.
+
+`heroFrames()` sculpts five poses once, as the vision starts: `rest`, `blink`, two frames of a
+wave, and `happy` (eyes shut in a smile). `heroPose(ms)` says which to show at each moment of the
+vision:
+
+```ts
+export function heroPose(ms: number): HeroPose {
+  const flap = (from: number): HeroPose =>
+    Math.floor((ms - from) / FLAP_MS) % 2 ? 'wave2' : 'wave'
+  if (ms < LAND) return 'rest'
+  if (ms < LAND + WAVE_MS) return flap(LAND)
+  if (ms >= LEAVE) return flap(LEAVE)
+  if (ms >= LEAVE - 600) return 'happy'
+  return (ms - LAND - WAVE_MS) % BLINK.everyMs >= BLINK.everyMs - BLINK.forMs ? 'blink' : 'rest'
+}
+```
+
+Still on the way down; waving as they land; hovering, blinking now and then; a smile just before
+they go, and a wave goodbye as they rise away. Landing comes with a little **summon**
+(`drawSummon()`): a ring of sparkles in their own colour bursting out round them, and five gold
+stars popping in one at a time in an arc over their head, each a white twinkle for a moment first.
+With Windows' reduced-motion setting on, they simply hover in the light under their stars.
+
+They hover just above her hat, bobbing gently. A hero is tall, though, and when she's big or high
+on her screen there may not be room above her for all of them. `VisionView` then brings them down
+only as far as it has to, never nearer the top of the window than 8 pixels, so their head and the
+stars over it stay on the screen:
+
+```tsx
+const { width, height: tall } = HERO_SIZE
+const hover = Math.max(8, rows - BUBBLE_BOX - 6 - tall)
+```

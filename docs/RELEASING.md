@@ -9,34 +9,43 @@ starts it again; the user's data (preferences, the text box, sign-ins) is kept.
 So a release is: a higher version number, the installer built from it and signed with the release
 key, and a GitHub release with both files attached.
 
-## The old name: Desktop Assist
+## Before this edition's first release: its own repository and key
 
-Up to 1.0.0 the app was called Desktop Assist; from 2.0.0 it's Desktop Wizard. Releasing works the
-same, but:
+The edition for anyone (`tenants/desktop-wizard`) has no `updates` in its `tenant.json` yet, so its
+copies don't offer Check for updates. Set it up before releasing it:
 
-- **The installer is named `Desktop Wizard-Setup-<version>.exe`** (and its signature
-  `Desktop Wizard-Setup-<version>.exe.sig`), after `productName` in `apps/desktop/package.json`; up
-  to 1.0.0 it was `Desktop Assist-Setup-<version>.exe`. Copies of 1.0.0 still find it, since they
-  look for any `.exe` with "Setup" in its name.
-- **Updating keeps everything.** The new version installs over 1.0.0. On its first start it moves
-  the settings, the text box and the sign-ins from `%APPDATA%\Desktop Assist` to
-  `%APPDATA%\Desktop Wizard`, and keeps "Start with Windows" on if it was
-  (`apps/desktop/src/main/formerName.ts`). Screenshots taken before stay in
-  `Pictures\Desktop Assist`.
-- **Never change the signature text or the app ID.** What a release's signature signs still starts
-  `desktop-assist-update` (`signedText()` in `apps/desktop/src/main/updates.ts` and in
-  `scripts/release-signing.mjs`): copies of 1.0.0 check updates against exactly that text, and
-  would refuse every update signed over any other. The app ID, `com.morsemicro.desktopassist`
-  (`appId` in `apps/desktop/electron-builder.cjs`), is how Windows knows the install: with another
-  ID, a new version would install beside the old one instead of replacing it. The install folder
-  (`extraMetadata.name`, `desktop-assist`) stays as it is too.
-- The release key stays at `%USERPROFILE%\.desktop-assist\release-key.pem` (or the file named in
-  `DESKTOP_ASSIST_RELEASE_KEY`).
-- **Releases are published at `Camby10101/Desktop-Wizard`.** The repository was renamed from
-  `Camby10101/Desktop-Assist` for 2.1.1, and `updates.repo` in `tenant.json` names the new one.
-  Copies from before then still ask GitHub about the old name; GitHub answers for the renamed
-  repository, and the app follows its release's own page to the new name for the files
-  (`ownDownloads()` in `apps/desktop/src/main/updates.ts`), so they still update.
+- **Give it its own GitHub repository.** Copies of the Morse Micro edition (kept on the
+  `morse-micro` branch) update from `Camby10101/Desktop-Wizard`'s releases and take the highest
+  version there. A release of this edition in that repository would reach them: refused with a
+  signature error if it's signed with another key (and then they'd never take a Morse Micro update
+  numbered below it), or installed beside their copy if it's signed with theirs. `npm run release`
+  publishes to the repository in `updates.repo` and tags its `main`, which must be this code, so
+  push this edition to a new public repository (say `<you>/desktop-wizard`) and release from there.
+- **Make it its own release key**, rather than reusing the Morse Micro edition's: point
+  `DESKTOP_ASSIST_RELEASE_KEY` at a new file (say `%USERPROFILE%\.desktop-wizard\release-key.pem`)
+  in the window you release from, and run `npm run release:key`.
+- Put both in `tenants/desktop-wizard/tenant.json`:
+
+  ```json
+  "updates": { "repo": "<you>/desktop-wizard", "publicKey": "MCowBQYDK2VwAyEA…" }
+  ```
+
+## Names kept from the first version
+
+The app was called Desktop Assist up to 1.0.0. A few names keep that, and shouldn't change:
+
+- **The signature text.** What a release's signature signs starts `desktop-assist-update`
+  (`signedText()` in `apps/desktop/src/main/updates.ts` and in `scripts/release-signing.mjs`); the
+  app and the script must agree on it exactly.
+- **The app ID and install folder:** `com.desktopwizard.app` and `desktop-wizard` for this edition
+  (`appId` and `extraMetadata.name` in `apps/desktop/electron-builder.cjs`). They're how Windows
+  knows the install: with others, a new version would install beside the old one instead of
+  replacing it. (The Morse Micro edition's are `com.morsemicro.desktopassist` and
+  `desktop-assist`, so the two editions install side by side.)
+- The release key's usual place, `%USERPROFILE%\.desktop-assist\release-key.pem`, and the
+  `DESKTOP_ASSIST_*` environment variables.
+- The installer is named `Desktop Wizard-Setup-<version>.exe` (and its signature
+  `Desktop Wizard-Setup-<version>.exe.sig`), after `productName` in `apps/desktop/package.json`.
 
 ## The release key
 
@@ -51,16 +60,16 @@ halves:
 That's the point of it: someone who gets into the GitHub account can publish a release, but every
 copy refuses to install it, because they don't have the private half.
 
-- **Keep a copy of the file** somewhere safe that isn't GitHub, such as IT's password manager (the
+- **Keep a copy of the file** somewhere safe that isn't GitHub, such as a password manager (the
   file's contents as a secure note). Anyone with the file can sign updates, so treat it like a
   password.
 - **Building on another PC**: put the file in the same place there, or anywhere you like and name
   it in the `DESKTOP_ASSIST_RELEASE_KEY` environment variable.
-- **Making the key** (done once, for 1.0.0): `npm run release:key` makes the file and prints its
+- **Making the key** (once per edition): `npm run release:key` makes the file and prints its
   public half for `tenant.json`. It never replaces an existing key.
 - **If the key is lost or leaks**: move the old file away, run `npm run release:key`, put the new
   public half in `tenant.json`, and release. Copies that know the old key can't take that release
-  from Settings, so install it on them by hand once (or through JumpCloud); from then on they
+  from Settings, so install it on them by hand once (or through device management); from then on they
   update with the new key as usual.
 
 ## 1. Set the version
@@ -97,7 +106,8 @@ but copies won't take it as an update until it's signed; put the key in place an
 `node scripts/release-signing.mjs sign`.
 
 Last, it copies the installer and its signature into `installer/windows/` at the top of the repository
-(`scripts/publish-installer.mjs`), removing the previous version's, so the newest can be
+(`scripts/publish-installer.mjs`; an edition with no `updates` yet has no signature, so just the
+installer), removing the previous version's, so the newest can be
 downloaded from the repository's main page on GitHub: **commit `installer/`** with the release. GitHub
 won't take a file over 100 MB, so the installer is built with only English for Chromium's own words
 and the strongest compression (`electron-builder.cjs`), which keeps it at about 98 MB; if a later
@@ -126,7 +136,7 @@ one is replaced. `scripts/publish-release.mjs` does it.
 
 - **It needs a GitHub token**, allowed to publish releases on the repository. Make a fine-grained
   token at https://github.com/settings/personal-access-tokens/new, for only
-  `Camby10101/Desktop-Wizard`, with **Contents: Read and write**, and give it to the one PowerShell
+  the edition's repository (`updates.repo`), with **Contents: Read and write**, and give it to the one PowerShell
   window you release from (it isn't saved anywhere; close the window and it's gone):
 
   ```powershell
@@ -182,13 +192,13 @@ they're up to date).
 
 ## How the app checks
 
-- It reads `https://api.github.com/repos/Camby10101/Desktop-Wizard/releases?per_page=30` (from
+- It reads `https://api.github.com/repos/<updates.repo>/releases?per_page=30` (from
   `updates.repo` in `tenant.json`) and takes the highest version that isn't a draft or a
   pre-release and has its installer attached. The repository is public, so no sign-in or token is needed.
   GitHub allows each network address 60 such requests an hour, which the occasional click never
   comes near; if it's ever reached, the app says GitHub is busy.
 - It only downloads from the repository's own release files
-  (`https://github.com/Camby10101/Desktop-Wizard/releases/download/…`), or, for a copy that asked
+  (`https://github.com/<updates.repo>/releases/download/…`), or, for a copy that asked
   by an old name, from wherever the release's own page on GitHub says the repository now is.
 - It checks the download's size and its SHA-256 against what GitHub reports for the attached file.
 - It checks the `.sig` is the release key's signature of this version and the installer's
@@ -210,9 +220,9 @@ The account still controls the code and the releases people download by hand, so
   the repository (GitHub → Settings → Password and authentication).
 - **Keep the list of people with write access short** (the repository's Settings →
   Collaborators). Anyone with write access can publish releases.
-- **Consider moving the repository to a Morse Micro GitHub organisation**, so IT controls who has
-  access. GitHub redirects the old address after a transfer, so existing copies keep finding
-  releases; change `updates.repo` in the next release anyway.
+- **Consider keeping the repository in a GitHub organisation** rather than a personal account, so
+  more than one person controls who has access. GitHub redirects the old address after a transfer,
+  so existing copies keep finding releases; change `updates.repo` in the next release anyway.
 - **Code signing** the installer with a certificate ([PLAN.md](PLAN.md) §8) would also stop Windows
   warning that it's from an unknown publisher.
 

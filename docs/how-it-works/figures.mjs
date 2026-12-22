@@ -127,10 +127,10 @@ ${layer('blue', 'Pages (renderer)', 'One per window; React, no Node', [
 ${layer('purple', 'Bridge (preload)', 'Hands each page window.assist', [['preload/index.ts', 'the only door']])}
 ${layer('green', 'Main: features', 'Bigger jobs, a file or folder each', [
   ['claudeDesktop.ts', 'asking Claude'],
-  ['atlassian/', 'Jira'],
-  ['apps/ mcp/', 'Apps list'],
+  ['google/', 'sign-in, Gmail'],
   ['performances/', 'her tricks'],
   ['shell/', 'the taskbar'],
+  ['screenSaver.ts', 'the screen saver'],
   ['updates.ts', 'updates'],
 ])}
 ${layer('amber', 'Main: core', 'Start-up, requests, the character', [
@@ -326,18 +326,34 @@ const ask = sequence(
 
 const signIn = sequence(
   'signin',
-  ['App (main)', 'Browser', 'Sign-in page'],
+  ['App (main)', 'Browser', 'Google'],
   [
-    { from: 0, to: 0, label: 'listen on 127.0.0.1 (this PC only)' },
-    { from: 0, to: 1, label: 'open the sign-in page (PKCE, state, nonce)' },
-    { from: 1, to: 2, label: 'you sign in there' },
-    { from: 2, to: 1, label: 'back to 127.0.0.1:port/callback?code=…' },
-    { from: 1, to: 0, label: 'GET /callback: the listener catches it' },
+    { from: 0, to: 0, label: 'listen on 127.0.0.1, on a port of its own' },
+    { from: 0, to: 1, label: 'open the sign-in page (PKCE S256, state, scopes)' },
+    { from: 1, to: 2, label: 'you choose your account and allow it' },
+    { from: 2, to: 1, label: 'back to 127.0.0.1:port/?state=…&code=…' },
+    { from: 1, to: 0, label: 'the listener answers once, then stops' },
+    { from: 0, to: 0, label: 'is the state the one made here?' },
     { from: 0, to: 2, label: 'code + PKCE verifier', blue: true },
-    { from: 2, to: 0, label: 'tokens', blue: true },
-    { from: 0, to: 0, label: 'saved encrypted (Windows DPAPI)' },
+    { from: 2, to: 0, label: 'access, refresh and ID tokens', blue: true },
+    { from: 0, to: 0, label: 'refresh token saved encrypted (google.bin)' },
   ],
-  'Signing in from a desktop app (JumpCloud for the built-in chat and the Apps list, Atlassian for Jira). Grey arrows pass through the browser; blue ones go straight between the app and the sign-in service.',
+  'Signing in to Google. Grey arrows pass through the browser; blue ones go straight between the main process and Google. No token ever reaches the panel’s pages.',
+)
+
+const mail = sequence(
+  'mail',
+  ['Mail (main)', 'Gmail', 'BubbleController', 'Panel (page)'],
+  [
+    { from: 0, to: 1, label: 'the inbox’s newest 25, and its unread', blue: true },
+    { from: 1, to: 0, label: 'IDs only', blue: true },
+    { from: 0, to: 1, label: 'only the new ones: sender, subject, date', blue: true },
+    { from: 0, to: 0, label: 'unread, and after seenUntil? fresh' },
+    { from: 0, to: 2, label: "a new fresh one: react('scroll')" },
+    { from: 0, to: 3, label: 'mail-feed { fresh: 1 }: a dot on Mail' },
+    { from: 3, to: 0, label: 'Mail page opened: markSeen()' },
+  ],
+  'Checking the inbox, every two minutes while someone’s signed in. Blue arrows go to and from the Gmail API, each request with an access token; the rest happens on the PC.',
 )
 
 const release = loop(
@@ -360,4 +376,4 @@ const release = loop(
   { themes: ['purple', 'green'] },
 )
 
-export const FIGURES = { layers, click, modes, weights, trick, ask, signIn, release }
+export const FIGURES = { layers, click, modes, weights, trick, ask, signIn, mail, release }

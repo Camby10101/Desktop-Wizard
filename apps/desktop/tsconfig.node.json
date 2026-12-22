@@ -15,7 +15,7 @@
     "skipLibCheck": true,
     "paths": {
       "@shared/*": ["./src/shared/*"],
-      "@tenant/*": ["../../tenants/morse-micro/*"]
+      "@tenant/*": ["../../tenants/desktop-wizard/*"]
     }
   },
   "include": [

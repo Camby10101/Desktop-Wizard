@@ -19,7 +19,7 @@ export interface VisionDeps {
 /**
  * Where the vision is drawn: a column above her, from the top of her display's work area down to
  * her feet, two and a half times as wide as her window and centred on her (kept on the work
- * area), so the light can fall from the top of the screen and the logo come down over her head.
+ * area), so the light can fall from the top of the screen and a hero come down it over her head.
  */
 export function visionBounds(workArea: Rect, bounds: Rect): Rect {
   const width = Math.min(Math.round(bounds.width * 2.5), workArea.width)
@@ -32,7 +32,7 @@ export function visionBounds(workArea: Rect, bounds: Rect): Rect {
 }
 
 /**
- * Her `vision` habit's light and logo (see VISION): a window that never takes the mouse or the
+ * Her `vision` habit's light and hero (see VISION): a window that never takes the mouse or the
  * focus, behind her own, for as long as she's having it. index.ts starts it when her pose becomes
  * `vision` and stops it when the pose changes (the habit ends, or someone clicks her); it also
  * closes itself once the habit's time is up, in case nothing does.
@@ -46,7 +46,7 @@ export class Vision {
     return this.current !== null
   }
 
-  /** The light and the logo over where she stands (`standing` from BubbleController). */
+  /** The light and the hero over where she stands (`standing` from BubbleController). */
   start(standing: { workArea: Rect; bounds: Rect; scale: number }): void {
     this.stop()
     const area = visionBounds(standing.workArea, standing.bounds)

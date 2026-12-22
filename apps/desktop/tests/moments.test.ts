@@ -8,8 +8,6 @@ import {
   REACTIONS,
   TIMED,
 } from '@shared/character'
-import type { JiraFeed, JiraNotification, ServiceRequest } from '@shared/types'
-import { hasNews } from '../src/main/atlassian/news'
 import {
   nextActivity,
   PERFORMANCE_WEIGHT,
@@ -164,44 +162,6 @@ describe('watching the pointer', () => {
     expect(watch.at(WATCH_MS)).toBeNull()
     watch.end(true)
     expect(gazes.at(-1)).toBeNull()
-  })
-})
-
-describe('news', () => {
-  const notification = (id: string, unread: boolean): JiraNotification => ({
-    id,
-    kind: 'assigned',
-    key: 'SW-1',
-    summary: 'Something',
-    by: 'Grace Hopper',
-    at: '2026-11-18T01:00:00.000Z',
-    unread,
-  })
-  const feed = (
-    notifications: JiraNotification[],
-    requests: Partial<ServiceRequest>[] = [],
-    status: 'ready' | 'loading' = 'ready',
-  ): JiraFeed =>
-    ({
-      notifications: { status, items: notifications },
-      requests: { status, items: requests as ServiceRequest[] },
-    }) as JiraFeed
-
-  it('is a new unread notification, or a new reply to a request', () => {
-    const before = feed([notification('a', true)], [{ key: 'ISD-1', news: null }])
-    expect(hasNews(before, feed([notification('a', true)], [{ key: 'ISD-1', news: null }]))).toBe(
-      false,
-    )
-    expect(hasNews(before, feed([notification('b', true), notification('a', true)]))).toBe(true)
-    expect(hasNews(before, feed([notification('a', false)]))).toBe(false) // read: nothing new
-    expect(
-      hasNews(before, feed([notification('a', true)], [{ key: 'ISD-1', news: 'Grace replied' }])),
-    ).toBe(true)
-  })
-
-  it('isn’t whatever’s already there as it first loads', () => {
-    expect(hasNews(null, feed([notification('a', true)]))).toBe(false)
-    expect(hasNews(feed([], [], 'loading'), feed([notification('a', true)]))).toBe(false)
   })
 })
 

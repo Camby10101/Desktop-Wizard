@@ -149,6 +149,6 @@ For something drawn over the screen that never takes the mouse (like her battle'
 
 ## Change her colours
 
-Her robe and hat are mixed from one variable, `--color-robe` in `character.css` (the company's
-colour, or the one picked in Settings), so recolouring them redraws nothing. Every other colour is
+Her robe and hat are mixed from one variable, `--color-robe` in `character.css` (the edition's
+accent colour, or the one picked in Settings), so recolouring them redraws nothing. Every other colour is
 one class per palette letter in `character.css`.

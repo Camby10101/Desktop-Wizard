@@ -5,12 +5,11 @@
 The _main process_ is the Node.js side of an Electron app: the single process that owns the
 windows, the files, the tray icon and the network. This page covers how it starts and how the
 pages talk to it. `index.ts` creates every service and wires them together, `ipc.ts` answers the
-pages' requests, and the smaller files hold the problem log, what's carried over from the app's
-old name (Desktop Assist), the tenant config, the user's preferences, the commands behind the
-action icons, uninstalling, checking for updates (and signing releases for it), refusing to start
-with debugging on, and the tray icon. The services
-themselves (sign-in, Claude, the bubble, the draft and screenshots, Claude Desktop, the Apps list,
-Jira and the service desk) each have their own page.
+pages' requests, and the smaller files hold the problem log, the commands behind the action icons,
+uninstalling, checking for updates (and signing releases for it), what differs between Windows and
+macOS, the tenant config, refusing to start with debugging on, the user's preferences and the tray
+icon. The services themselves (the bubble, the draft and screenshots, the Google sign-in and Mail,
+Claude Desktop) each have their own page.
 
 ## `src/main/index.ts`: startup and shutdown
 
@@ -21,15 +20,12 @@ stages:
 1. **As soon as the file loads**, module-level code picks the data folder and makes sure only one
    copy of the app is running.
 2. **Once Electron is ready**, `start()` creates the windows and every service, connects them with
-   callbacks, registers the IPC handlers and the tray icon, and finally shows the bubble. Where
-   questions go depends on the tenant's `chatApp`: `start()` either sets up the built-in chat (with
-   [`startBuiltInChat()`](#startbuiltinchat)) or hands questions over to the Claude Desktop app
-   (`ClaudeDesktop`, see [Claude Desktop](9-claude-desktop.md)). If the tenant has a `portal`, it
-   also sets up the Apps list (`PortalApps`, see [Your apps](10-apps.md)). With `atlassian` it
-   connects to Jira (`Atlassian`), and with the service desk's request types it sets up raising
-   IT requests from the panel (`ServiceDesk`); see [Jira and the service desk](11-atlassian.md).
-   With `updates`, Settings offers Check for updates (`Updater`, see
-   [`updates.ts`](#srcmainupdatests-checking-for-updates)).
+   callbacks, registers the IPC handlers and the tray icon, and finally shows the bubble.
+   Questions are handed to the Claude Desktop app (`ClaudeDesktop`, see
+   [Claude Desktop](8-claude-desktop.md)). The Google account and its Gmail inbox are set up too
+   (`GoogleAccount` and `Mail`, see [Google sign-in and Mail](3-google.md)); without a Google
+   client ID in the tenant, they simply say so. With `updates`, Settings offers Check for updates
+   (`Updater`, see [`updates.ts`](#srcmainupdatests-checking-for-updates)).
 3. **When the app quits**, a `before-quit` handler saves the draft before letting it close.
 
 The key idea is that the services don't know about each other or about Electron's globals. Each
@@ -40,7 +36,7 @@ tests can drive them with fakes. `index.ts` is the only file that knows about al
 
 <!-- code: apps/desktop/src/main/index.ts#SHUTDOWN_TIMEOUT_MS,controller,tray,refusedSwitches -->
 
-[`src/main/index.ts`, lines 99–122](../../apps/desktop/src/main/index.ts#L99-L122)
+[`src/main/index.ts`, lines 85–105](../../apps/desktop/src/main/index.ts#L85-L105)
 
 ```ts
 const SHUTDOWN_TIMEOUT_MS = 2000
@@ -50,7 +46,7 @@ let controller: BubbleController | null = null
 let tray: Tray | null = null
 
 // An installed copy won't start with debugging switched on: another program could use it to drive
-// the app, and through it Jira with the user's sign-in. Dev runs and the automated tests need it.
+// the app, and through it read the user's Gmail. Dev runs and the automated tests need it.
 const refusedSwitches = app.isPackaged
   ? debugSwitches((name) => app.commandLine.hasSwitch(name))
   : []
@@ -59,39 +55,37 @@ const refusedSwitches = app.isPackaged
 <!-- /code -->
 
 This runs the moment Electron loads the file, before the app is ready. The block shows only the
-four declarations. Two `if` statements sit among them (they can't be shown on their own), so
-they're quoted in the bullets below, in the order they run.
+four declarations. Two statements sit among them (they can't be shown on their own), so they're
+quoted in the bullets below, in the order they run.
 
 - `SHUTDOWN_TIMEOUT_MS = 2000`: the longest quitting will wait for the draft to be saved (see
   [Quitting](#quitting) below).
-- `if (app.isPackaged) { ... } else { ... }`: as the comment above it says, this settles the data
-  folder. `app.isPackaged` is true for an installed build and false for `npm run dev`. The
+- `app.setPath('userData', ...)`: as the comment above it says, this settles the data folder. The
   _userData_ folder is Electron's per-app data folder, where the draft, the preferences, the saved
-  sign-ins and the log are kept. `app.setPath('userData', …)` has to run before anything reads that
-  path, which is why this is at the very top of the file.
-- `adoptFormerData(app.getPath('appData'), PRODUCT_NAME, FORMER_NAME)`: an installed copy's folder
-  is `%APPDATA%\Desktop Wizard`. The app was called Desktop Assist up to 1.0.0, so the first time a
-  copy updated from then starts, its old `%APPDATA%\Desktop Assist` folder is renamed to the new
-  name, and nothing is lost (see
-  [`src/main/formerName.ts`](#srcmainformernamets-carrying-things-over-from-the-old-name), where
-  `PRODUCT_NAME` and `FORMER_NAME` come from too).
-- `` `${app.getName()} (Dev)` ``: dev runs use a folder of their own, `Desktop Wizard (Dev)`
-  (`app.getName()` is `productName` in `apps/desktop/package.json`), so they don't share the
-  draft, the saved sign-in or the single-instance lock with an installed copy. They carry over an
-  old `Desktop Assist (Dev)` folder the same way.
+  Google sign-in and the log are kept. `app.setPath()` has to run before anything reads that path,
+  which is why this is at the very top of the file.
+- `app.isPackaged ? join(app.getPath('appData'), PRODUCT_NAME)`: `app.isPackaged` is true for an
+  installed build and false for `npm run dev`. An installed copy's folder is
+  `%APPDATA%\Desktop Wizard` (`PRODUCT_NAME`, from
+  [`platform.ts`](#srcmainplatformts-windows-and-macos)).
+- `` `${PRODUCT_NAME} (Dev)` ``: dev runs use a folder of their own, `Desktop Wizard (Dev)`, so they
+  don't share the draft, the saved sign-in or the single-instance lock with an installed copy.
 - `process.env['DESKTOP_ASSIST_DEV_USER_DATA'] ||`: the automated tests name a folder of their
-  own in this environment variable, so they never touch your dev data. It keeps its old name, like
-  the other `DESKTOP_ASSIST_*` variables, since only the tests and developers use it.
+  own in this environment variable, so they never touch your dev data. Like the other
+  `DESKTOP_ASSIST_*` variables, it shares its name with the npm packages (`desktop-assist`,
+  `@desktop-assist/desktop`) rather than the app.
 - `let controller`: the bubble controller, kept at module level so the `second-instance` handler
   below can reach it. It stays `null` until `start()` has created it.
 - `let tray`: if JavaScript frees the `Tray` object (garbage collection, which happens once
   nothing refers to it), its icon can vanish from the notification area. A module-level variable
   keeps it alive for the whole run.
 - `const refusedSwitches`: as the comment says, an installed copy won't start with debugging
-  switched on. `debugSwitches()` (see [`src/main/debugging.ts`](#srcmaindebuggingts-no-debugging-in-an-installed-copy))
-  lists the debugging switches the app was started with, asking `app.commandLine.hasSwitch()`,
-  which reads Chromium's own view of the command line. A dev run, and the automated tests (which
-  drive the app through remote debugging), skip the check.
+  switched on: another program could use it to drive the app, and through it read the user's
+  Gmail. `debugSwitches()` (see
+  [`src/main/debugging.ts`](#srcmaindebuggingts-no-debugging-in-an-installed-copy)) lists the
+  debugging switches the app was started with, asking `app.commandLine.hasSwitch()`, which reads
+  Chromium's own view of the command line. A dev run, and the automated tests (which drive the app
+  through remote debugging), skip the check.
 - `if (refusedSwitches.length)`: then the app writes a line to the problem log ("Refused to start
   with --remote-debugging-port") and exits at once with `app.exit(1)`, before any window, sign-in
   or connection exists. It comes before the single-instance lock, so a copy started that way
@@ -116,17 +110,19 @@ they're quoted in the bullets below, in the order they run.
 Builds the whole app once Electron is ready. It's long, so it's shown below in pieces, in source
 order. Only declarations (`const`, `let`) can be picked out as pieces; the plain statements in
 between, such as `registerIpc({...})` and the `before-quit` handler, are quoted in the bullets.
-The link above each piece opens the full source. The built-in chat's own pieces (the Claude
-backend, the conversation and the JumpCloud sign-in) are in a separate function,
-[`startBuiltInChat()`](#startbuiltinchat), which `start()` calls only when the tenant uses it.
+The link above each piece opens the full source.
 
 #### The tenant config
 
-<!-- code: apps/desktop/src/main/index.ts#start.tenant -->
+<!-- code: apps/desktop/src/main/index.ts#start.devOverride,loaded,tenant -->
 
-[`src/main/index.ts`, lines 140–142](../../apps/desktop/src/main/index.ts#L140-L142)
+[`src/main/index.ts`, lines 122–126](../../apps/desktop/src/main/index.ts#L122-L126)
 
 ```ts
+const devOverride = await readDevOverride()
+
+const loaded = withDevOverride(TenantSchema.parse(tenantConfig), devOverride)
+
 // Updating from GitHub installs Windows' installer: not on a Mac yet (docs/MAC.md), where Check
 // for updates isn't offered.
 const tenant = FEATURES.updates ? loaded : { ...loaded, updates: undefined }
@@ -134,28 +130,32 @@ const tenant = FEATURES.updates ? loaded : { ...loaded, updates: undefined }
 
 <!-- /code -->
 
+- `await readDevOverride()`: in a dev run, a JSON file can change the start page, the Google
+  client and where updates come from (see [`readDevOverride()`](#readdevoverride)). In an installed
+  build, or without the file, it's `null`.
 - `TenantSchema.parse(tenantConfig)`: `tenantConfig` is the bundled `tenant.json` (the `@tenant`
   import shortcut points at `tenants/<TENANT>/`). TypeScript only checks it at build time, so it's
   checked again here against the schema in `tenant.ts`. A bad config throws and the app doesn't
   start.
-- `await withDevOverrides(...)`: in dev runs, a JSON file can change where chats happen and the
-  JumpCloud and Claude access settings (see [`withDevOverrides()`](#withdevoverrides)). It returns
-  a whole tenant, checked again, so the rest of `start()` simply reads `tenant`. In an installed
-  build it's the bundled config unchanged.
+- `withDevOverride(...)`: the tenant with the dev run's overrides, checked again as a whole (see
+  [`withDevOverride()`](#withdevoverride)); without overrides, the tenant unchanged.
+- `FEATURES.updates ? loaded : { ...loaded, updates: undefined }`: Check for updates only where
+  this OS can install an update (`FEATURES` in
+  [`platform.ts`](#srcmainplatformts-windows-and-macos)). Otherwise `updates` is taken away, so
+  the rest of `start()` never sets up an `Updater`. The comment above it says a Mac can't install
+  updates yet, but `FEATURES.updates` is now `true` on both, so as things stand this changes
+  nothing. The rest of `start()` simply reads `tenant`.
 - `Menu.setApplicationMenu(null)`: removes Electron's default menu (File, Edit, View and so on)
   and the keyboard shortcuts that come with it, such as reload and developer tools.
-- `app.setAppUserModelId('com.morsemicro.desktopassist')`: the _AppUserModelID_ is how Windows
-  identifies an app, for example to label its notifications (such as the "Screenshot copied"
-  one when a question goes to Claude Desktop). It matches `appId` in `electron-builder.cjs`, the
-  ID the installer registers. It still says `desktopassist`, from the app's old name: Windows knows
-  the install by it, so it mustn't change (see
-  [`src/main/formerName.ts`](#srcmainformernamets-carrying-things-over-from-the-old-name)).
+- `setUpApp()`: sets the app up for its OS before any window opens (see
+  [`platform.ts`](#srcmainplatformts-windows-and-macos)): on Windows the app's ID, which labels its
+  notifications; on a Mac, no Dock icon.
 
 #### Folders, the draft and preferences
 
 <!-- code: apps/desktop/src/main/index.ts#start.userData,screenshotsDir,actionCount,log,notes,settings -->
 
-[`src/main/index.ts`, lines 146–157](../../apps/desktop/src/main/index.ts#L146-L157)
+[`src/main/index.ts`, lines 130–141](../../apps/desktop/src/main/index.ts#L130-L141)
 
 ```ts
 const userData = app.getPath('userData')
@@ -185,17 +185,16 @@ const settings = new SettingsService(join(userData, 'preferences.json'), screens
 - `new NotesStore(join(userData, 'notes.json'), ...)`: the unsent draft in the text box. It's
   followed by `await notes.load()`, which reads the saved draft before anything can ask for it.
   `onError` only logs: a failed save shouldn't interrupt the user (see
-  [The draft, screenshots and safe files](6-drafts-and-screenshots.md)).
+  [The draft, screenshots and safe files](5-drafts-and-screenshots.md)).
 - `new SettingsService(join(userData, 'preferences.json'), screenshotsDir)`: the user's
   preferences, followed by `await settings.init()`, which loads them and, on an installed build's
-  first run, turns on "Start with Windows" (and keeps it on for a copy updated from Desktop Assist;
-  see [`SettingsService.init()`](#settingsserviceinit)).
+  first run, turns on "Start with Windows" (see [`SettingsService.init()`](#settingsserviceinit)).
 
 #### The two windows
 
 <!-- code: apps/desktop/src/main/index.ts#start.bubbleWindow,panelWindow,windows,stopKeepingOnTop,windowsReady,broadcast -->
 
-[`src/main/index.ts`, lines 163–176](../../apps/desktop/src/main/index.ts#L163-L176)
+[`src/main/index.ts`, lines 147–160](../../apps/desktop/src/main/index.ts#L147-L160)
 
 ```ts
 const bubbleWindow = createOverlayWindow('bubble', { width: box, height: box + headroom })
@@ -229,7 +228,7 @@ included. By the time a page's request is handled, its handler has been register
 
 - `createOverlayWindow('bubble', ...)`: creates a hidden, frameless, transparent, always-on-top
   window and starts loading the page into it (`bubble/windows.ts`, see
-  [The bubble](5-bubble.md)). The bubble window is just big enough for the bubble; the panel
+  [The bubble](4-bubble.md)). The bubble window is just big enough for the bubble; the panel
   window's size depends on how many action icons the tenant has (`panelWindowSize()`). Both are
   created at the character's usual size: before it shows them, the controller below sizes and
   places them for the size she really is (which may have been saved bigger or smaller).
@@ -239,7 +238,7 @@ included. By the time a page's request is handled, its handler has been register
   and 104 tall: her box and its padding, and 8 DIPs above them for her hat when she rises off the
   taskbar.
 - `const windows = [bubbleWindow, panelWindow]`: these two are the app's lasting windows. The
-  clones', the vision's and the spells' windows (see
+  windows that only show something for a while (see
   [Overlays that come and go](#overlays-that-come-and-go) below), and the screen saver's (see
   [The screen saver](#the-screen-saver)), come and go, and aren't among them.
 - `keepOnTop(bubbleWindow, () => controller?.resting ?? false)` and `keepOnTop(panelWindow)`: each
@@ -259,13 +258,13 @@ included. By the time a page's request is handled, its handler has been register
 
 #### Overlays that come and go
 
-<!-- code: apps/desktop/src/main/index.ts#start.openOverlay,vision,effects -->
+<!-- code: apps/desktop/src/main/index.ts#start.openOverlay,familiar,vision,effects -->
 
-[`src/main/index.ts`, lines 178–207](../../apps/desktop/src/main/index.ts#L178-L207)
+[`src/main/index.ts`, lines 162–191](../../apps/desktop/src/main/index.ts#L162-L191)
 
 ```ts
 /**
- * A window that only shows something over the screen (her clones, her vision's light and logo,
+ * A window that only shows something over the screen (her clones, her vision's light and hero,
  * or a spell's effects): it shows once its page is drawn, behind her own window, which is put
  * back in front.
  */
@@ -289,7 +288,10 @@ const openOverlay =
     }
   }
 
-// Her vision's light and logo, over her for as long as she's having it.
+// Her familiar, the black cat: summoned, or visiting; it's told where she is as she moves.
+const familiar = new Familiar({ open: openOverlay('familiar') })
+
+// Her vision's light and hero, over her for as long as she's having it.
 const vision = new Vision({ open: openOverlay('vision') })
 
 // Her spells' effects, drawn over the screen (all but her clones and her teleport).
@@ -298,24 +300,25 @@ const effects = new SpellEffects({ accentColor: tenant.accentColor, open: openOv
 
 <!-- /code -->
 
-Besides the bubble and the panel, three kinds of window appear for a while and close again: her
-clones' (her Clones spell), her vision's (the light and the logo of her `vision` habit) and her
-spells' effects (all her spells but the clones and the teleport: starfall, the explosion's pillar
-of magic circles and its bang, and the six newer ones). All three
-only show something: they never take the mouse or the focus. `Clones`, `Vision` and `SpellEffects`
-(in `bubble/clones.ts`, `bubble/vision.ts` and `bubble/spellEffects.ts`, see
-[The bubble](5-bubble.md)) decide when they open, where, and what their pages are told; like the
-controller, they never touch Electron, and ask for a window through an `open` function.
-`openOverlay` makes that function, the same for all three. As its comment says, the window shows
-once its page is drawn, behind her own window, which is put back in front.
+Besides the bubble and the panel, several kinds of window appear for a while and close again: her
+clones' (her Clones spell), her vision's (the light and the little hero of her `vision`
+habit), her spells' effects (all her spells but the clones and the teleport), her familiar's (the
+black cat), her tricks' (with the taskbar's icons) and her battle's. All of them only show
+something: they never take the mouse or the focus. `Clones`, `Vision`, `SpellEffects`, `Familiar`
+and the rest (see [The bubble](4-bubble.md)) decide when they open, where, and what their pages
+are told; like the controller, they never touch Electron, and ask for a window through an `open`
+function. `openOverlay` makes that function, the same for all of them. As its comment says, the
+window shows once its page is drawn, behind her own window, which is put back in front.
 
-- `(view: 'clones' | 'vision' | 'spell') => (bounds: Rect, query: Record<string, string>) => {`: a
+- `(view: PassiveView, above = false) => (bounds: Rect, query: Record<string, string>) => {`: a
   function that returns a function. `openOverlay('clones')` is the `open` that `Clones` is given:
   called with where the window goes and what its page needs to know (in its query string), it makes
-  the window and returns something that can close it.
+  the window and returns something that can close it. `PassiveView` (in `src/shared/views.ts`) is
+  the name of any of these pages. `above`: as the comment says, her taskbar tricks' icons pass in
+  front of her, so their window stays over her own.
 - `createOverlayWindow(view, { width: bounds.width, height: bounds.height }, query)`: a hidden,
   frameless, transparent, always-on-top window like the other two, loading the same page with
-  `?view=clones`, `?view=vision` or `?view=spell` and `query` added to the address
+  `?view=clones`, `?view=vision` and so on, and `query` added to the address
   (`bubble/windows.ts`). These can't take the keyboard focus, and the mouse goes straight through
   them to whatever is underneath, so they never get in the way.
 - `win.setBounds(bounds)`: puts the window exactly where it was asked for, in DIPs, as the
@@ -323,34 +326,45 @@ once its page is drawn, behind her own window, which is put back in front.
 - `win.once('ready-to-show', () => {`: once its page has painted for the first time, so it never
   shows empty.
 - `win.showInactive()`: shows it without taking the focus from whatever the user is doing.
-- `bringToFront(bubbleWindow, false)`: the new window was shown last, so it would be in front of
-  her; this puts her own window back on top of it (`bubble/windows.ts`). `false` means without
-  hiding and showing it again. For the vision that matters: the light falls behind her, and the
-  logo hovers over her head. So it does for the explosion's column of light, which rises from
-  behind her.
-- `return { close: () => !win.isDestroyed() && win.destroy() }`: `Clones`, `Vision` or
-  `SpellEffects` closes the window when its time is up (or sooner). `destroy()` closes it straight
-  away; `isDestroyed()` skips one that has already gone (while quitting, say).
+- `if (!above) bringToFront(bubbleWindow, false)`: the new window was shown last, so it would be in
+  front of her; this puts her own window back on top of it (`bubble/windows.ts`). `false` means
+  without hiding and showing it again. For the vision that matters: the light falls behind her,
+  and the hero hovers over her head. So it does for the explosion's column of light, which rises
+  from behind her.
+- `id: win.webContents.id`: the page's id, which a trick's page is known by when it asks for its
+  plan.
+- `close: () => !win.isDestroyed() && win.destroy()`: closes the window when its time is up (or
+  sooner). `destroy()` closes it straight away; `isDestroyed()` skips one that has already gone
+  (while quitting, say).
+- `send: (channel, payload) => {`: a message to that page alone, such as where she is for her cat.
+- `const familiar = new Familiar({ open: openOverlay('familiar') })`: as the comment says, her
+  familiar, the black cat: summoned by its spell, or visiting. It's told where she is as she moves
+  (`familiar.see()`, in the controller's options below).
 - `const vision = new Vision({ open: openOverlay('vision') })`: as the comment says, her vision's
-  light and logo, over her for as long as she's having it. It's made before the controller,
+  light and hero, over her for as long as she's having it. It's made before the controller,
   because the controller's `onPoseChange` (below) starts and stops it.
 - `const effects = new SpellEffects({ accentColor: tenant.accentColor, open: openOverlay('spell') })`:
-  as the comment says, her spells' effects (the comment only names the first two). The accent
-  colour goes on to the page for the magic circles and the vortex. It's made before the controller
-  too, as `onPoseChange` stops the explosion's effects if her chant is cut short; `castSpell`
-  (below) starts them all.
+  as the comment says, her spells' effects. The accent colour goes on to the page for the magic
+  circles and the vortex. It's made before the controller too, as `onPoseChange` stops the
+  explosion's effects if her chant is cut short; `castSpell` (below) starts them all.
 
 None of these windows is in `windows`, so they get no `keepOnTop()` check and no broadcasts: they
-only last a few seconds (the clones thirty, the explosion under twenty), and everything their pages
-need comes in their addresses. The screen saver's windows are made differently, since they must
-take the mouse and the keyboard and cover the taskbar (see [The screen saver](#the-screen-saver)
-below).
+only last a while, and everything their pages need comes in their addresses (or, for the cat and
+the tricks, in a message of their own). The screen saver's windows are made differently, since
+they must take the mouse and the keyboard and cover the taskbar (see
+[The screen saver](#the-screen-saver) below).
+
+The pieces between this one and the controller set up her _performances_, the bigger things she
+does now and then: watching the pointer, peeking round a window, tricks with the taskbar's icons, a
+battle with monsters and a visit from her cat. Several of them look at Windows' own shell through
+UI Automation (`ShellProbe`, only on Windows, as `FEATURES.shellProbe` says), and `Performances`
+gathers them for the controller. They're covered with the rest of her in [The bubble](4-bubble.md).
 
 #### The bubble controller
 
 <!-- code: apps/desktop/src/main/index.ts#start.bubble -->
 
-[`src/main/index.ts`, lines 319–353](../../apps/desktop/src/main/index.ts#L319-L353)
+[`src/main/index.ts`, lines 303–337](../../apps/desktop/src/main/index.ts#L303-L337)
 
 ```ts
 const bubble = new BubbleController({
@@ -394,31 +408,39 @@ const bubble = new BubbleController({
 
 `BubbleController` is the bubble's state machine: it decides when the panel opens, where the
 character stands and what it's doing, and moves and shows the windows to match (see
-[The bubble](5-bubble.md)). It never touches Electron directly; everything it needs is passed in
+[The bubble](4-bubble.md)). It never touches Electron directly; everything it needs is passed in
 here.
 
-- `bubbleSurface(bubbleWindow)`, `panelSurface(panelWindow)`: small adapters (in
-  `bubble/windows.ts`) that give the controller just "set bounds, show, hide, focus" for each
-  window.
+- `performer: performances`: her performances (above), which the controller asks for now and
+  then.
+- `idleSeconds: () => powerMonitor.getSystemIdleTime()`: as the comment says, how long since
+  anyone used the mouse or keyboard anywhere; she snoozes when it's a while.
+- `bubble: { ...herWindow, setBounds: (bounds) => {`: the adapter for her window
+  (`bubbleSurface()` in `bubble/windows.ts`, made a few pieces up as `herWindow`), with one change:
+  as the comment says, every move is also passed to her familiar, so the cat watches where she
+  goes. `panelSurface(panelWindow)` is the panel's adapter. Each gives the controller just "set
+  bounds, show, hide, focus" for its window.
 - `displays: electronDisplays`: the adapter for Electron's `screen` module, defined further down
   this file ([`electronDisplays`](#toarea-and-electrondisplays)).
 - `initialAnchor: settings.bubbleAnchor`: the corner and display the character was dragged to last
   time, or `null` the first time.
 - `initialScale: settings.characterScale`: the size the user last chose for her under Size in the
-  settings menu, or `null` if it's never been changed (her usual size then). The controller snaps it to one of
-  `CHARACTER_SIZES` and keeps it to what fits her display.
-- `initialHabits: settings.get()`: whether she's to stand still and whether she does her idle
-  animations (Stand still and No idle animations in the settings menu). The whole of the settings
-  is passed; the controller only reads `standStill` and `noIdles` (`Habits`).
+  settings menu, or `null` if it's never been changed (her usual size then). The controller snaps
+  it to one of `CHARACTER_SIZES` and keeps it to what fits her display.
+- `initialHabits: settings.get()`: whether she's to stand still, whether she does her idle
+  animations and whether she wears her hat (Stand still, No idle animations and No hat in the
+  settings menu). The whole of the settings is passed; the controller only reads `standStill`,
+  `noIdles` and `noHat` (`Habits`).
 - `onModeChange`: every mode change (collapsed, expanded, dragging and so on) is broadcast, so the
   pages can animate to match.
 - `onPoseChange: (pose) => {`: every change of the character's pose (standing, walking, a fidget,
   dangling) is broadcast too (`IPC.poseChanged`), and the bubble's page animates the character to
-  match. When the pose becomes `vision`, `vision.start(bubble.standing)` opens the light and the
-  logo over where she stands, at her size; any other pose closes them (`vision.stop()`, which does
-  nothing if they aren't there). So the vision ends when the habit does, or as soon as anything
-  interrupts it, such as a click or a drag. `bubble` can be used inside its own options because
-  the callback only runs later, once the controller exists.
+  match. Her cat is told too (`familiar.see()`). When the pose becomes `vision`,
+  `vision.start(bubble.standing)` opens the light and the hero over where she stands, at her size;
+  any other pose closes them (`vision.stop()`, which does nothing if they aren't there). So the
+  vision ends when the habit does, or as soon as anything interrupts it, such as a click or a
+  drag. `bubble` can be used inside its own options because the callback only runs later, once
+  the controller exists.
 - `if (pose !== 'chant' && effects.chanting) effects.stop()`: as the comment says, the explosion is
   called off if she stops chanting before it's done, because someone clicked her or picked her up.
   (`castSpell`, below, opens its window as she starts the chant.) `effects.chanting` is true only
@@ -428,16 +450,21 @@ here.
 - `onSizeChange: (size) => broadcast(IPC.sizeChanged, size)`: her size (a `CharacterSize`: how big
   she is, and the biggest she can be on her display) is broadcast whenever either changes, so the
   bubble's page draws her at that size and the panel lays itself out for it. Saving the size is
-  left to the IPC handler for the size buttons (see [`registerIpc()`](#registeripc)), so a size she's
-  shrunk to only because a screen is small is never saved.
+  left to the IPC handler for the size buttons (see [`registerIpc()`](#registeripc)), so a size
+  she's shrunk to only because a screen is small is never saved.
 - `onDiagnostic: (message) => log(message)`: the controller notes bubble clicks it ignored, and a
-  blur it ignored just after opening, in the problem log (see [The bubble](5-bubble.md)).
+  blur it ignored just after opening, in the problem log (see [The bubble](4-bubble.md)).
 - `onAnchorChange`: when the character settles near the other bottom corner or on another display,
   both pages are told (the panel lays itself out to open away from that corner, and the character
-  turns to face the middle of the screen) and the new anchor is saved. `void` in front of a promise means
-  "start this and don't wait for it"; it also tells the linter the missing `await` is deliberate.
+  turns to face the middle of the screen) and the new anchor is saved. `void` in front of a promise
+  means "start this and don't wait for it"; it also tells the linter the missing `await` is
+  deliberate.
 - `controller = bubble` (the next line): makes the controller reachable from the module-level
   `second-instance` handler.
+- `const fullScreen = shellProbe ? new FullScreenWatch({ ... }) : null` (the next piece): as its
+  comment says, she steps out of the way while a full-screen app is in front on her screen
+  (Settings → Hide in full-screen apps), on Windows only. `registerIpc()` switches it on and off
+  as the setting changes.
 - `panelWindow.on('blur', () => bubble.panelBlurred())`: `blur` fires when the panel loses
   keyboard focus, for example when the user clicks another app. The controller then closes the
   panel (unless it has only just opened).
@@ -446,7 +473,7 @@ here.
 
 <!-- code: apps/desktop/src/main/index.ts#start.clones,castSpell -->
 
-[`src/main/index.ts`, lines 369–425](../../apps/desktop/src/main/index.ts#L369-L425)
+[`src/main/index.ts`, lines 353–409](../../apps/desktop/src/main/index.ts#L353-L409)
 
 ```ts
 // Her clones: a window along the taskbar.
@@ -480,17 +507,18 @@ const castSpell = (spell: Spell) => {
 
 <!-- /code -->
 
-`Clones` (in `bubble/clones.ts`, see [The bubble](5-bubble.md)) runs her Clones spell: ten copies
+`Clones` (in `bubble/clones.ts`, see [The bubble](4-bubble.md)) runs her Clones spell: ten copies
 of the character walking about the taskbar for thirty seconds, all drawn by one page in one window
 of their own, a strip along the taskbar. Then `castSpell` casts whichever spell the user picks in
 the Spells menu.
 
-- `accentColor: tenant.accentColor`: the tenant's colour, which `Clones` passes on to the page for
-  the clones' robes and hats.
+- `accentColor: tenant.accentColor`, `robeColor`, `noHat`: the colours and hat for the clones'
+  robes, as she wears them: the robe colour picked in Settings (or the tenant's colour), and no
+  hats if hers is off. The last two are functions, so each cast uses the settings as they are then.
 - `open: openOverlay('clones')`: how it gets its window (see
   [Overlays that come and go](#overlays-that-come-and-go) above). `Clones` calls it with the strip
   along the bottom of her display's work area, as tall as her window, and what its page needs to
-  know (where she stands, her size, the colour and when the clones' time ends).
+  know (where she stands, her size, the colours and when the clones' time ends).
 - `const castSpell = (spell: Spell) => {`: as its comment says, the Spells menu. The page asks for
   a spell (`window.assist.character.castSpell()`), and `registerIpc()` checks it's one of `SPELLS`
   before calling this.
@@ -504,24 +532,23 @@ the Spells menu.
 - `else if (spell === 'teleport')`: `bubble.teleport()` does it all in her own window: she vanishes
   into white motes, moves a little way along the taskbar near her corner, and forms out of them
   again.
+- `else if (spell === 'familiar')`: as the comment says, her black cat appears beside her for a
+  minute (`FAMILIAR.summonMs`), as she casts.
 - `else`: as the comment says, the rest are drawn over the screen while she acts them out (the
-  explosion while she chants). By here TypeScript knows `spell` is neither `clones` nor `teleport`,
-  so it's one of the eight in `SPELL_EFFECT_MS` (a `SpellEffect`), which is what the next two lines
-  need.
+  explosion while she chants). By here TypeScript knows `spell` is one of the spells in
+  `SPELL_EFFECT_MS` (a `SpellEffect`), which is what the next two lines need.
   - `effects.start(spell, bubble.standing)`: opens the spell's window over her display, its page
     told which spell and where she stands.
   - `bubble.act(CAST_POSE[spell])`: and she plays the pose that goes with it (`CAST_POSE` in
-    `src/shared/spells.ts`): her little `spell` for starfall, fireworks, the thunderstorm and the
-    phoenix, a twirl for the blizzard, levitating for the vortex, a butterfly coming to her finger
-    for the butterflies, and her chant for the explosion. The chant is what ties the explosion to
-    her: if someone clicks her or picks her up before it's done, the chant stops, and
-    `onPoseChange` (above) calls the explosion off.
+    `src/shared/spells.ts`), such as her little `spell`, a twirl, or her chant for the explosion.
+    The chant is what ties the explosion to her: if someone clicks her or picks her up before it's
+    done, the chant stops, and `onPoseChange` (above) calls the explosion off.
 
 #### The screen saver
 
 <!-- code: apps/desktop/src/main/index.ts#start.screenSaver -->
 
-[`src/main/index.ts`, lines 377–405](../../apps/desktop/src/main/index.ts#L377-L405)
+[`src/main/index.ts`, lines 361–389](../../apps/desktop/src/main/index.ts#L361-L389)
 
 ```ts
 // The screen saver: a window over the whole of every display, in front of the taskbar too (from
@@ -558,12 +585,13 @@ const screenSaver = new ScreenSaver({
 <!-- /code -->
 
 In the source this sits between `clones` and `castSpell`, above. `ScreenSaver`
-(`src/main/screenSaver.ts`, see [The bubble](5-bubble.md)) runs the screen saver icon: every screen
+(`src/main/screenSaver.ts`, see [The bubble](4-bubble.md)) runs the screen saver icon: every screen
 whitens, then shows a scene, her sunset on her display and falling stars on the others, until the
 user moves the mouse, clicks or presses a key. Like `Clones`, it never touches Electron; this is
 where its windows are made. As the comment says, each covers the whole of a display, in front of
 the taskbar too, and the one on her display takes the focus so it hears the keyboard.
 
+- `accentColor`, `robeColor`, `noHat`: how she's drawn in her sunset, as for her clones.
 - `displays: () => screen.getAllDisplays().map(({ id, bounds }) => ({ id, bounds }))`: every
   display, by its whole `bounds` (not its work area), so the taskbar is covered too. It's asked
   each time the screen saver starts, so a monitor plugged in since is included.
@@ -572,8 +600,8 @@ the taskbar too, and the one on her display takes the focus so it hears the keyb
   most.
 - `open: (bounds, query, focus) => {`: makes one window. `createOverlayWindow('screensaver', ...)`
   makes it like the other overlays, hidden, loading the page with `?view=screensaver` and `query`;
-  unlike the clones', the vision's and the spells', it isn't passive, so it takes the mouse and can
-  take the focus (`bubble/windows.ts`).
+  unlike the others, it isn't passive, so it takes the mouse and can take the focus
+  (`bubble/windows.ts`).
 - `win.setAlwaysOnTop(true, 'screen-saver')`: as the comment says, from the `'screen-saver'` level
   up Windows keeps a window in front of the taskbar too, as well as in front of her own window and
   the panel, which use the lower `ON_TOP_LEVEL`.
@@ -601,7 +629,7 @@ check; their pages call in only to say the user is back, which `registerIpc()` a
 
 <!-- code: apps/desktop/src/main/index.ts#start.screenshots,notify,copyScreenshots -->
 
-[`src/main/index.ts`, lines 427–448](../../apps/desktop/src/main/index.ts#L427-L448)
+[`src/main/index.ts`, lines 411–432](../../apps/desktop/src/main/index.ts#L411-L432)
 
 ```ts
 const screenshots = new ScreenshotService(screenshotsDir, () =>
@@ -634,9 +662,8 @@ const copyScreenshots = async (paths: string[]) => {
 - `screen.getDisplayMatching(bubbleWindow.getBounds())`: the screenshot service is given a
   function rather than a fixed display, so each capture takes the display the bubble is on at
   that moment.
-- `notify`: a Windows notification, shared by three services: Claude Desktop (to say what's left
-  to do in Claude: paste the screenshot, or press Enter), the service desk (the screenshot is
-  ready to paste on the portal's form) and Atlassian (IT replied to a request). The panel can't
+- `notify`: a Windows notification, shared by Claude Desktop (to say what's left to do in Claude:
+  paste the screenshot, or press Enter) and Check for updates ("Updating to …"). The panel can't
   say these things, because it has closed by then. `if (!Notification.isSupported()) return`:
   where Windows can't show notifications, nothing is shown.
 - `notification.on('click', () => bubble.expand())`: as the comment says, Windows shows
@@ -644,9 +671,9 @@ const copyScreenshots = async (paths: string[]) => {
   Someone reaching for the bubble can easily click the notification instead, so clicking it opens
   the panel, as the bubble would.
 - `copyScreenshots`: as the comment says, puts the attached screenshots on the clipboard as one
-  image, for pasting where a link can't carry them (Claude Desktop, and the portal's request form).
+  image, for pasting where a link can't carry them (into Claude Desktop).
   `screenshots.forClipboard(paths)` makes the image (several are stacked; see
-  [The draft, screenshots and safe files](6-drafts-and-screenshots.md)). `null` means a file is
+  [The draft, screenshots and safe files](5-drafts-and-screenshots.md)). `null` means a file is
   missing, and `return false` lets the caller report `missing-screenshot`.
 - `new Blob([image.toPNG()], { type: 'image/png' })`: the image encoded as PNG and wrapped in a
   `Blob` (a block of bytes labelled with its media type), which is what a clipboard item holds.
@@ -655,80 +682,56 @@ const copyScreenshots = async (paths: string[]) => {
   browser's; Electron 44 removed the older `clipboard.writeImage()`. `write()` returns a promise,
   hence the `await`.
 
-#### The chat: built in, or in Claude Desktop
+#### Claude Desktop
 
-<!-- code: apps/desktop/src/main/index.ts#start.builtIn,claudeDesktop -->
+<!-- code: apps/desktop/src/main/index.ts#start.claudeDesktop -->
 
-[`src/main/index.ts`, lines 451–483](../../apps/desktop/src/main/index.ts#L451-L483)
+[`src/main/index.ts`, lines 434–450](../../apps/desktop/src/main/index.ts#L434-L450)
 
 ```ts
-const builtIn =
-  chatApp === 'built-in' && signIn && claudeAccess
-    ? startBuiltInChat({
-        tenant,
-        signIn,
-        claudeAccess,
-        userData,
-        settings,
-        log,
-        broadcast,
-        bubble,
-      })
-    : null
-
-const claudeDesktop =
-  chatApp === 'claude-desktop'
-    ? new ClaudeDesktop({
-        isInstalled: () => app.getApplicationNameForProtocol(NEW_CHAT_LINK) !== '',
-        openLink: (url) => shell.openExternal(url),
-        copyScreenshots,
-        // Pressing send for the user is Windows only (UI Automation); on a Mac the question is
-        // filled in, for the user to send.
-        autoSend: () => FEATURES.sendInClaude && settings.get().autoSend,
-        pasteKeys: FEATURES.pasteKeys,
-        sendInClaude: async (question, paste) => {
-          const outcome = await sendInClaude({ question, paste })
-          // Not a failure as such (the user is told to finish in Claude), but worth knowing.
-          if (outcome !== 'sent') log(`Sending in Claude Desktop stopped: ${outcome}`)
-          return outcome
-        },
-        notify,
-        onError: (error) => log('Handing a question to Claude Desktop failed:', error),
-      })
-    : null
+const claudeDesktop = new ClaudeDesktop({
+  isInstalled: () => app.getApplicationNameForProtocol(NEW_CHAT_LINK) !== '',
+  openLink: (url) => shell.openExternal(url),
+  copyScreenshots,
+  // Pressing send for the user is Windows only (UI Automation); on a Mac the question is filled
+  // in, for the user to send.
+  autoSend: () => FEATURES.sendInClaude && settings.get().autoSend,
+  pasteKeys: FEATURES.pasteKeys,
+  sendInClaude: async (question, paste) => {
+    const outcome = await sendInClaude({ question, paste })
+    // Not a failure as such (the user is told to finish in Claude), but worth knowing.
+    if (outcome !== 'sent') log(`Sending in Claude Desktop stopped: ${outcome}`)
+    return outcome
+  },
+  notify,
+  onError: (error) => log('Handing a question to Claude Desktop failed:', error),
+})
 ```
 
 <!-- /code -->
 
-Where questions go is the tenant's `chatApp` (see [`CHAT_APPS`](#chat_apps)). Exactly one of
-these two is created and the other stays `null`; everything after this point checks which one
-exists.
+Questions are always answered in the Claude Desktop app, where the person is signed in with their
+own Claude account. `ClaudeDesktop` hands them over (see [Claude Desktop](8-claude-desktop.md)). It
+knows nothing about Electron: the functions given to it here do the Electron and Windows work,
+which is what lets `tests/claudeDesktop.test.ts` replace them with fakes.
 
-- `const { chatApp, signIn, claudeAccess } = tenant` (the line before): the three settings that
-  decide it. `signIn` and `claudeAccess` are optional in the schema.
-- `chatApp === 'built-in' && signIn && claudeAccess`: the schema already refuses a built-in chat
-  without `signIn` and `claudeAccess`, but TypeScript can't see that rule (it's a `.refine()`).
-  Checking them here tells it they exist, so they can be passed on as definite values.
-- `startBuiltInChat({`: creates the Claude backend, the conversation and the JumpCloud sign-in,
-  and returns the two that the rest of the app talks to (see
-  [`startBuiltInChat()`](#startbuiltinchat)). It isn't `async`, so nothing here waits, as the
-  comment in [The two windows](#the-two-windows) requires.
-- `new ClaudeDesktop({`: hands questions over to the Claude Desktop app (see
-  [Claude Desktop](9-claude-desktop.md)). `ClaudeDesktop` knows nothing about Electron: the
-  functions given to it here do the Electron and Windows work, which is what lets
-  `tests/claudeDesktop.test.ts` replace them with fakes.
-- `app.getApplicationNameForProtocol(NEW_CHAT_LINK) !== ''`: asks Windows which app opens
+- `app.getApplicationNameForProtocol(NEW_CHAT_LINK) !== ''`: asks the OS which app opens
   `claude://` links. Claude Desktop registers itself for them when it's installed; with no app
-  registered, Electron returns an empty string.
-- `openLink: (url) => shell.openExternal(url)`: hands the `claude://` link to Windows, which opens
+  registered, Electron returns an empty string, and the panel offers to download it.
+- `openLink: (url) => shell.openExternal(url)`: hands the `claude://` link to the OS, which opens
   it in Claude Desktop, the same way it opens a web link in the browser.
 - `copyScreenshots`: the helper above; `ClaudeDesktop` reports `missing-screenshot` when it
   returns `false`.
-- `autoSend: () => settings.get().autoSend`: the user's "Send in Claude automatically" setting. A
-  function rather than a value, so each question uses the setting as it is at that moment.
+- `autoSend: () => FEATURES.sendInClaude && settings.get().autoSend`: as the comment says,
+  pressing send for the user is Windows only (it uses UI Automation); on a Mac the question is
+  filled in for the user to send. On Windows it's the user's "Send in Claude automatically"
+  setting. A function rather than a value, so each question uses the setting as it is at that
+  moment.
+- `pasteKeys: FEATURES.pasteKeys`: the paste shortcut as this OS writes it (Ctrl+V, or ⌘V), for
+  what's left to do.
 - `sendInClaude: async (question, paste) => {`: presses Ctrl+V and Enter in Claude Desktop once it
   shows the question (`sendInClaude()` in `sendInClaude.ts`, see
-  [Claude Desktop](9-claude-desktop.md)). The wrapper logs any outcome but `sent` ("Sending in
+  [Claude Desktop](8-claude-desktop.md)). The wrapper logs any outcome but `sent` ("Sending in
   Claude Desktop stopped: not-ready", say). As the comment says, that isn't a failure as such:
   the user gets a notification saying what's left to do. But it's worth having in the log if
   someone reports that questions aren't being sent.
@@ -737,11 +740,11 @@ exists.
   opening fails, the panel shows a short message; if the sending helper can't run, the user gets
   a notification. Either way the log gets the details.
 
-#### The network, and checking for updates
+#### The network, checking for updates and the browser
 
-<!-- code: apps/desktop/src/main/index.ts#start.netFetch,updater -->
+<!-- code: apps/desktop/src/main/index.ts#start.netFetch,updater,openBrowser -->
 
-[`src/main/index.ts`, lines 484–519](../../apps/desktop/src/main/index.ts#L484-L519)
+[`src/main/index.ts`, lines 451–487](../../apps/desktop/src/main/index.ts#L451-L487)
 
 ```ts
 // Electron's fetch, so a proxy set in Windows is used.
@@ -780,17 +783,20 @@ const updater = updates
       onError: (message, error) => log(message, error),
     })
   : null
+
+const openBrowser = (url: string) => shell.openExternal(url)
 ```
 
 <!-- /code -->
 
-- `netFetch`: Electron's `net.fetch()`, in the shape of the standard `fetch()`. Electron's version
-  goes through Chromium's network stack, so a proxy set up in Windows (common on company networks)
-  is used, as it is in the browser. Node's own `fetch` would ignore it. `String(url)` because
-  `net.fetch()` takes the address as text. Checking for updates, the Apps list and Jira all use it.
+- `netFetch`: Electron's `net.fetch()`, in the shape of the standard `fetch()`. As the comment
+  says, Electron's version goes through Chromium's network stack, so a proxy set up in Windows
+  (common on company networks) is used, as it is in the browser. Node's own `fetch` would ignore
+  it. `String(url)` because `net.fetch()` takes the address as text. Checking for updates, the
+  Google sign-in and Gmail all use it.
 - `const { updates } = tenant` (the line before `updater`): the tenant's `updates` settings (which
   GitHub repository releases come from), or `undefined`. Without them there's no `updater`, and
-  Settings doesn't offer Check for updates.
+  Settings doesn't offer Check for updates. The `desktop-wizard` tenant has none at the moment.
 - `new Updater({`: Settings → Check for updates (see
   [`updates.ts`](#srcmainupdatests-checking-for-updates)).
 - `currentVersion: app.getVersion()`: this copy's version, from `apps/desktop/package.json`
@@ -804,223 +810,129 @@ const updater = updates
   downloaded, except from where a renamed repository's releases now are (see
   [`ownDownloads()`](#release-item-isobject-owndownloads-and-releaseof)).
 - `publicKey: updates.publicKey`: the release key's public half from `tenant.json`. Only an
-  installer signed with the key's private half, which stays off GitHub, is ever run.
-- `saveDownload(join(app.getPath('temp'), ...), name, chunks)`: the installer is saved in a folder
-  of its own in Windows' temporary folder, `%TEMP%\Desktop Wizard update`.
-- `install: app.isPackaged ? (path) => spawn(path, INSTALLER_ARGS, ...).unref() : null`: as the
-  comment says, the installer runs on its own: it waits for this app to quit, replaces it, and
-  starts the new version. It's started like the uninstaller (below): `detached`, with nothing
-  connected to it, and `unref()` so Node doesn't wait for it. A development run (`npm run dev`) has
-  no installed copy to replace, so there it's `null` and checking stops once the file is
-  downloaded.
-- `notify`, `quit: () => app.quit()`: the Windows notification helper above ("Updating to …"), and
+  update signed with the key's private half, which stays off GitHub, is ever installed.
+- `installer: UPDATE_FILE`: as the comment says, which of the release's files is this OS's:
+  Windows' installer, or the Mac app's zip (see
+  [`platform.ts`](#srcmainplatformts-windows-and-macos)).
+- `saveDownload(join(app.getPath('temp'), ...), name, chunks, UPDATE_KIND)`: the file is saved in a
+  folder of its own in the temporary folder (`%TEMP%\Desktop Wizard update` on Windows), and must
+  be the kind of file this OS's update is.
+- `install: app.isPackaged ? installUpdate : null`: as the comment says, the update installs on
+  its own: it waits for this app to quit, replaces it, and starts the new version
+  (`installUpdate()` in [`platform.ts`](#srcmainplatformts-windows-and-macos)). A development run
+  (`npm run dev`) has no installed copy to replace, so there it's `null` and checking stops once
+  the file is downloaded.
+- `notify`, `quit: () => app.quit()`: the notification helper above ("Updating to …"), and
   quitting, which goes through `before-quit` and so saves the draft first.
 - `onState: (state) => {`: every change goes to the pages on `IPC.updateState`, for the settings
   menu's row. `if (state.status === 'downloaded')`: in a development run, the log says where the
-  installer was saved and what an installed copy would now run it with, so the whole check can be
-  tried without installing anything.
+  file was saved, so the whole check can be tried without installing anything.
 - `onError: (message, error) => log(message, error)`: why a check failed goes to the problem log;
   the menu shows a short reason.
+- `openBrowser`: opens a web address in the default browser (`shell.openExternal()`). The Google
+  sign-in opens Google's page with it, and the IPC handlers open Google's apps and Gmail with it.
 
-#### The Apps list
+#### The Google account and Mail
 
-<!-- code: apps/desktop/src/main/index.ts#start.appsStatus,portalApps -->
+<!-- code: apps/desktop/src/main/index.ts#start.googleStatus,google,mailMemoryPath,mail -->
 
-[`src/main/index.ts`, lines 521–543](../../apps/desktop/src/main/index.ts#L521-L543)
+[`src/main/index.ts`, lines 489–527](../../apps/desktop/src/main/index.ts#L489-L527)
 
 ```ts
-let appsStatus: AppsState['status'] = 'loading'
+// The Google account, and its Gmail inbox, which is checked in the background while signed in.
+let googleStatus: GoogleState['status'] = 'loading'
 
-const portalApps = portal
-  ? new PortalApps({
-      appName: tenant.appName,
-      redirectPort: portal.redirectPort,
-      connector: mcpConnector({
-        serverUrl: portal.appsServer,
-        client: { name: tenant.appName, version: app.getVersion() },
-        fetch: netFetch,
-      }),
-      store: new SecretStore(join(userData, 'jumpcloud-apps.bin'), safeStorageEncryptor),
-      listen: (port) => listenForRedirect(port),
-      openBrowser: (url) => shell.openExternal(url),
-      fetchLogo: (url) => fetchLogo(netFetch, url),
-      onState: (state) => {
-        broadcast(IPC.appsState, state)
-        // Connecting took the user to their browser; bring the list back once it's done.
-        if (appsStatus === 'signing-in' && state.status !== 'signing-in') bubble.expand()
-        appsStatus = state.status
-      },
-      onError: (message, error) => log(message, error),
-    })
-  : null
+const google = new GoogleAccount({
+  clientId: tenant.google?.clientId ?? '',
+  clientSecret: tenant.google?.clientSecret,
+  // Dev runs only: a test server on this PC instead of Google (see DevOverrideSchema).
+  endpoints: devOverride?.googleEndpoints,
+  // Encrypted for this Windows user (DPAPI): the refresh token never leaves the main process.
+  store: new SecretStore(join(userData, 'google.bin'), safeStorageEncryptor),
+  fetch: netFetch,
+  listen: () => listenForRedirect(),
+  openBrowser,
+  onState: (state) => {
+    broadcast(IPC.googleState, state)
+    mail.accountChanged(state)
+    // Signing in took the user to their browser; bring the panel back once it's done (on the
+    // page they signed in from, which PanelView keeps while signing in).
+    if (googleStatus === 'signing-in' && state.status !== 'signing-in') bubble.expand()
+    googleStatus = state.status
+  },
+  onError: (message, error) => log(message, error),
+})
+
+const mailMemoryPath = join(userData, 'mail.json')
+
+const mail = new Mail({
+  account: google,
+  fetch: netFetch,
+  // When the Mail page was last looked at (no email in it): what's new is what came after.
+  memory: {
+    load: async () => {
+      const read = await readJsonFile(mailMemoryPath, MailMemorySchema)
+      return read.status === 'ok' ? read.value : {}
+    },
+    save: async (memory) => void (await writeJsonFile(mailMemoryPath, memory)),
+  },
+  onFeed: (feed) => broadcast(IPC.mailFeed, feed),
+  // A new email: she hops up holding a scroll.
+  onNews: () => bubble.react('scroll'),
+  onError: (message, error) => log(message, error),
+})
 ```
 
 <!-- /code -->
 
-The apps in the user's JumpCloud User Portal, which the panel opens on or shows behind the Apps
-icon (see [Your apps](10-apps.md)). It's only set up when the tenant has a `portal`; otherwise
-`portalApps` is `null` and the Apps channels aren't answered.
+As the comment says, the Google account, and its Gmail inbox, which is checked in the background
+while someone is signed in. How both work is in [Google sign-in and Mail](3-google.md); this is
+where they're given what they need.
 
-- `const { portal, serviceDesk } = tenant` (the line before `appsStatus`): the portal and
-  service desk settings from `tenant.json`, each `undefined` if the tenant has none.
-- `let appsStatus`: the list's previous status, for the same reason as `authState` in the built-in
-  chat's sign-in: inside `onState`, the new one has already arrived.
-- `mcpConnector({ serverUrl: portal.appsServer, ... })`: the real connection to JumpCloud's apps
-  server, through the MCP SDK (`mcp/connector.ts`). `client` is how Desktop Wizard introduces itself
-  to the server: its name and version.
-- `new SecretStore(join(userData, 'jumpcloud-apps.bin'), safeStorageEncryptor)`: where the
-  connection to the portal (the app's registration and the user's tokens) is kept between runs,
-  encrypted with Windows DPAPI like the built-in chat's sign-in, in a file of its own.
-- `listen: (port) => listenForRedirect(port)`, `openBrowser: (url) => shell.openExternal(url)`:
-  the same local web server and browser opening as the built-in chat's JumpCloud sign-in, on the
-  portal's own port (`portal.redirectPort`).
-- `fetchLogo: (url) => fetchLogo(netFetch, url)`: fetches an app's logo and turns it into a
-  `data:` URL for the page.
-- `broadcast(IPC.appsState, state)`: every change in the list's state goes to the pages.
-- `if (appsStatus === 'signing-in' && state.status !== 'signing-in') bubble.expand()`: connecting
-  sent the user to their browser. When it's finished (or failed), the panel opens again, so they
-  see the list (or why not) without clicking the bubble.
-- `onError: (message, error) => log(message, error)`: problems loading the list or connecting go
-  to the problem log; the list shows its own short message.
-- `void portalApps?.get()` (the next statement): starts loading the list in the background at
-  startup, so it's ready when the panel first opens, which for Morse Micro is on the Apps list. As
-  the comment says, it never opens the browser: without a saved connection it just settles on the
-  Sign in button. `?.` skips it when there's no portal.
-
-#### Jira and the service desk
-
-<!-- code: apps/desktop/src/main/index.ts#start.requests,memoryPath,atlassianStatus,atlassian,desk -->
-
-[`src/main/index.ts`, lines 548–617](../../apps/desktop/src/main/index.ts#L548-L617)
-
-```ts
-const requests = serviceDesk?.requests
-
-const memoryPath = join(userData, 'atlassian.json')
-
-let atlassianStatus: AtlassianState['status'] = 'loading'
-
-const atlassian = tenant.atlassian
-  ? new Atlassian({
-      appName: tenant.appName,
-      site: tenant.atlassian.site,
-      redirectPort: tenant.atlassian.redirectPort,
-      knowledgeSpaces: tenant.atlassian.knowledgeSpaces,
-      requests:
-        serviceDesk && requests
-          ? {
-              helpCentre: serviceDesk.url,
-              portalId: requests.portalId,
-              projectKey: requests.projectKey,
-            }
-          : null,
-      connector: mcpConnector({
-        serverUrl: tenant.atlassian.mcpServer,
-        client: { name: tenant.appName, version: app.getVersion() },
-        fetch: netFetch,
-      }),
-      store: new SecretStore(join(userData, 'atlassian.bin'), safeStorageEncryptor),
-      memory: {
-        load: async () => {
-          const read = await readJsonFile(memoryPath, AtlassianMemorySchema)
-          return read.status === 'ok' ? read.value : {}
-        },
-        save: async (memory) => void (await writeJsonFile(memoryPath, memory)),
-      },
-      listen: (port) => listenForRedirect(port),
-      openBrowser: (url) => shell.openExternal(url),
-      onState: (state) => {
-        broadcast(IPC.atlassianState, state)
-        // Connecting took the user to their browser; bring the panel back once it's done.
-        if (atlassianStatus === 'signing-in' && state.status !== 'signing-in') bubble.expand()
-        atlassianStatus = state.status
-      },
-      onFeed: (feed) => {
-        broadcast(IPC.jiraFeed, feed)
-        // Something new: she hops up holding a scroll.
-        if (hasNews(lastFeed, feed)) bubble.react('scroll')
-        lastFeed = feed
-      },
-      notify,
-      onError: (message, error) => log(message, error),
-    })
-  : null
-
-const desk =
-  serviceDesk && requests
-    ? new ServiceDesk({
-        helpCentre: serviceDesk.url,
-        portalId: requests.portalId,
-        requestTypeIds: requests.requestTypes.map((type) => type.id),
-        pcInfo: () => ({
-          computerName: hostname(),
-          windows: windowsVersion(osVersion(), release()),
-          appName: tenant.appName,
-          appVersion: app.getVersion(),
-        }),
-        openLink: (url) => shell.openExternal(url),
-        copyScreenshots,
-        notify,
-        onError: (error) => log('Opening the request form failed:', error),
-      })
-    : null
-```
-
-<!-- /code -->
-
-Jira, Confluence and the user's IT requests, through Atlassian's Remote MCP server, and raising
-IT requests from the panel (see [Jira and the service desk](11-atlassian.md)). `atlassian` is
-only set up when the tenant has `atlassian`, and `desk` only when its service desk lists request
-types (`serviceDesk.requests`); otherwise each is `null` and its channels aren't answered.
-
-- `const requests = serviceDesk?.requests`: the portal, the Jira project and the request types, or
-  `undefined`.
-- `memoryPath`: `atlassian.json` in the app's data folder, where `Atlassian` remembers what the
-  user has already seen.
-- `let atlassianStatus`: the connection's previous status, as `appsStatus` is for the Apps list.
-- `site`, `redirectPort`, `knowledgeSpaces`: from the tenant's `atlassian` settings. Atlassian's
-  sign-in comes back to a port of its own (47623 for Morse Micro), different from the Apps list's
-  and the built-in chat's.
-- `requests: serviceDesk && requests ? { helpCentre: serviceDesk.url, ... } : null`: what My
-  requests needs: the help centre's address, the portal's number and the Jira project's key.
-- `mcpConnector({ serverUrl: tenant.atlassian.mcpServer, ... })`: the same MCP SDK connection as
-  the Apps list's, to Atlassian's server instead, also through `netFetch`.
-- `new SecretStore(join(userData, 'atlassian.bin'), safeStorageEncryptor)`: the connection to
-  Atlassian (the registration and the user's tokens), encrypted with Windows DPAPI, in a file of
-  its own.
-- `memory: { load, save }`: reads `atlassian.json` with `readJsonFile()` and the
-  `AtlassianMemorySchema` (see
-  [The draft, screenshots and safe files](6-drafts-and-screenshots.md)): a missing or damaged file
-  just gives `{}`, starting afresh. `writeJsonFile()` writes it safely.
-- `onState: (state) => {`: broadcasts every change of the connection on `IPC.atlassianState`, and,
-  like the Apps list, opens the panel again when connecting in the browser has finished.
-- `onFeed: (feed) => broadcast(IPC.jiraFeed, feed)`: every change in the notifications or
-  requests goes to the pages, which put dots on the icons from it.
-- `notify`: the Windows notification above, for IT's replies.
-- `void atlassian?.init()` (the next statement): as the comment says, uses a saved connection if
-  there is one, and starts checking notifications. Like the Apps list, it never opens the browser.
-- `new ServiceDesk({`: raising IT requests. `requestTypeIds` is the list of the request types'
-  IDs, the only ones it accepts.
-- `pcInfo: () => ({ ... })`: the PC's details for **Include PC details**: its name (`hostname()`),
-  the Windows version (`windowsVersion(osVersion(), release())`, from Node's `os` module) and the
-  app's name and version. A function, so they're read when they're needed.
-- `copyScreenshots`, `notify`: the helpers above, for the screenshot that's pasted on the portal.
-
-Two statements follow:
-
-- `if (!builtIn) {`, `void rm(join(userData, 'jumpcloud-session.bin'), ...)`: with Claude
-  Desktop, a JumpCloud sign-in saved by the built-in chat (which Morse Micro used until 3.1) is no
-  longer needed, so the file is deleted rather than left on disk.
-- `void rm(join(userData, 'claude-api-key.bin'), { force: true }).catch(() => {})`: an earlier
-  version saved a Claude API key in this file. Nothing uses it now, so it's deleted. `force: true`
-  means "no error if it isn't there", and `.catch(() => {})` ignores any other failure. The
-  JumpCloud file above is deleted the same way.
+- `let googleStatus`: the account's status as last heard, so `onState` can tell when a sign-in has
+  just ended (below). It starts as `loading`, like the account's own state.
+- `clientId: tenant.google?.clientId ?? ''`, `clientSecret: tenant.google?.clientSecret`: the app's
+  OAuth client from `tenant.json`. Without a `google` block, or with an empty ID (as the
+  `desktop-wizard` tenant ships, until someone follows [GOOGLE_SETUP.md](../GOOGLE_SETUP.md)), the
+  account stays `not-set-up`.
+- `endpoints: devOverride?.googleEndpoints`: as the comment says, dev runs only: a test server on
+  this PC instead of Google (see
+  [`DevOverrideSchema`](#testserverurl-devoverrideschema-and-devoverride)). In an installed copy
+  `devOverride` is always `null`, so it talks only to Google.
+- `store: new SecretStore(join(userData, 'google.bin'), safeStorageEncryptor)`: where the refresh
+  token is kept, encrypted (see [`safeStorageEncryptor`](#safestorageencryptor) below). As the
+  comment says, it never leaves the main process. The comment says "this Windows user (DPAPI)":
+  on a Mac, `safeStorage` keeps its key in the Keychain instead.
+- `fetch: netFetch`: Google through the proxy, like everything else.
+- `listen: () => listenForRedirect()`: a fresh loopback listener for each sign-in, on a port the
+  system picks.
+- `onState: (state) => {`: every change of the account goes to the pages on `IPC.googleState`, and
+  to `mail.accountChanged(state)`, which starts or stops checking the inbox. `mail` is only
+  declared a few lines down, which is fine: the callback only runs once `init()` (below) has read
+  the saved sign-in, by which time it exists.
+- `if (googleStatus === 'signing-in' && state.status !== 'signing-in') bubble.expand()`: as the
+  comment says, signing in took the user to their browser, so once it's over (signed in, failed or
+  cancelled) the panel comes back to show how it went.
+- `onError: (message, error) => log(message, error)`: problems go to the log. `GoogleAccount`
+  never passes it a token.
+- `mailMemoryPath`: `mail.json` in the data folder, which holds only when the Mail page was last
+  looked at. No email is ever written to disk.
+- `memory: { load: ..., save: ... }`: as the comment says, reading and writing that one value.
+  `readJsonFile(mailMemoryPath, MailMemorySchema)` checks the file; a missing or damaged one counts
+  as empty (`{}`), and `Mail` then starts afresh. `writeJsonFile()` saves it safely, and
+  `void (await ...)` turns the `true` or `false` it returns into nothing, as `save()` should.
+- `onFeed: (feed) => broadcast(IPC.mailFeed, feed)`: every change of the inbox goes to the pages.
+- `onNews: () => bubble.react('scroll')`: as the comment says, when a new email comes in, she hops
+  up holding a scroll.
+- `void google.init()`: as the comment says, reads the saved sign-in, if there is one; checking the
+  inbox starts from there (through `onState`). It isn't awaited, so nothing here waits, as the
+  comment in [The two windows](#the-two-windows) requires.
 
 #### IPC, the tray and display changes
 
 <!-- code: apps/desktop/src/main/index.ts#start.onDisplayChange -->
 
-[`src/main/index.ts`, lines 682–686](../../apps/desktop/src/main/index.ts#L682-L686)
+[`src/main/index.ts`, lines 583–587](../../apps/desktop/src/main/index.ts#L583-L587)
 
 ```ts
 const onDisplayChange = () => {
@@ -1036,44 +948,29 @@ Everything else in this part of `start()` is plain statements:
 
 - `registerIpc({`: connects the pages' requests to the services (see
   [`registerIpc()`](#registeripc)). It's given both windows (only they may call in), every
-  service, and `builtIn` and `claudeDesktop`, one of them `null`, so it only answers the channels
-  of the chat in use.
-- `apps: portal && portalApps ? { list: portalApps, portalUrl: portal.url } : null`: the Apps
-  list and the portal's own address (for "Open the JumpCloud portal"), or `null` without a portal.
-  Checking `portal` again lets TypeScript know `portal.url` exists.
-- `atlassian`: Jira and Confluence, or `null`.
-- `serviceDesk: serviceDesk && desk ? { desk, myRequestsUrl: myRequestsUrl(serviceDesk.url) } : null`:
-  raising requests, and the portal's page of the user's requests (for "All your requests on the
-  portal"), or `null` without request types.
-- `updater`: Check for updates, or `null` without `updates`.
-- `uninstall: () => uninstall({`: Settings → Uninstall (see
-  [`uninstall()`](#uninstall)). Everything it needs from Electron and Node is passed in: where the
-  running `.exe` is (`app.getPath('exe')`), the product name the uninstaller is named after
-  (`PRODUCT_NAME`, from `formerName.ts`), `existsSync` to check the uninstaller is there,
-  turning off Start with Windows, and starting the uninstaller with
-  `spawn(path, [], { detached: true, stdio: 'ignore' }).unref()`. `detached` runs it as a process
-  of its own, `stdio: 'ignore'` connects nothing to it, and `unref()` tells Node not to wait for
-  it, so it carries on after Desktop Wizard has quit.
-- `actions: createActionHandlers({`: the commands behind the service desk, Screenshot, Screen
-  saver and Close icons (`actions.ts`). It's given the controller, which Screenshot hides the
-  windows with and Close says goodbye with.
-- `openServiceDesk: serviceDesk ? () => shell.openExternal(serviceDesk.url) : null`: opens the
-  service desk's address from `tenant.json` in the browser, or `null` when the tenant has none.
+  service, `openBrowser`, the Google account and `mail`, and `updater`, which is `null` without
+  `updates`.
+- `fullScreen`: hiding from full-screen apps, or `null` where it can't (not Windows).
+- `uninstall: () => uninstallApp(PRODUCT_NAME, existsSync, ...)`: Settings → Uninstall, done the
+  way this OS does it (see [`platform.ts`](#srcmainplatformts-windows-and-macos)): on Windows, the
+  uninstaller next to the `.exe`, which is named after the product (`PRODUCT_NAME`); on a Mac, the
+  app moved to the Bin. `existsSync` checks the uninstaller is there; failures go to the log.
+- `actions: createActionHandlers({`: the commands behind the Screenshot, Screen saver and Close
+  icons (`actions.ts`). It's given the controller, which Screenshot hides the windows with and
+  Close says goodbye with.
 - `startScreenSaver: () => screenSaver.start()`: what the screen saver icon starts (see
   [The screen saver](#the-screen-saver)).
 - `castSpell`: the Spells menu's spells (see
   [Her clones, and casting spells](#her-clones-and-casting-spells)).
 - `screenSaver`: the screen saver itself, which `registerIpc()` tells when one of its pages says
   the user is back (`wakeFrom()`).
+- `pointerOverBubble: () => ...`: whether her window is showing and the mouse pointer is inside it
+  (`isInside()` from `src/shared/geometry.ts`). Her page asks, as it isn't always told when the
+  pointer leaves.
 - `getState: () => ({`: builds the snapshot a page asks for when it first loads: the bubble's mode
   and corner, the character's pose (`bubble.currentPose`) and size (`bubble.size`), the draft, the
-  settings, the branding,
-  the app version (`app.getVersion()`, from `package.json`), the sign-in status and the chat so far.
-  After that the page keeps up through the broadcasts above.
-- `auth: builtIn?.auth.status ?? null`, `chat: builtIn?.chat.list() ?? []`: `?.` reads on only if
-  `builtIn` isn't `null` (otherwise the whole expression is `undefined`), and `??` gives the value
-  to use instead. So with Claude Desktop there's no sign-in status (`null`) and the chat is always
-  empty: the panel shows just the text box.
+  settings, the branding (`brandingOf(tenant)`) and the app version (`app.getVersion()`, from
+  `package.json`). After that the page keeps up through the broadcasts above.
 - `tray = createTray({`: adds the icon in the notification area. `onOpen` opens the panel (see
   [`createTray()`](#createtray)).
 - `onQuit: () => {`: as the comment says, the tray's Quit does as the Close icon does: she vanishes
@@ -1091,7 +988,7 @@ Everything else in this part of `start()` is plain statements:
 
 <!-- code: apps/desktop/src/main/index.ts#start.shuttingDown -->
 
-[`src/main/index.ts`, lines 691–692](../../apps/desktop/src/main/index.ts#L691-L692)
+[`src/main/index.ts`, lines 592–593](../../apps/desktop/src/main/index.ts#L592-L593)
 
 ```ts
 // Save the text box before quitting. before-quit fires again after the second app.quit().
@@ -1109,15 +1006,14 @@ straight away. It doesn't fire when Windows shuts down or logs off, which is wha
 - `if (shuttingDown) return`: the handler ends by calling `app.quit()` again, which fires
   `before-quit` a second time. This flag lets that second one through.
 - `event.preventDefault()`: cancels this first quit, to make time for the steps below.
-- `bubble.dispose()`, `clones.stop()`, `vision.stop()`, `effects.stop()`, `screenSaver.dispose()`,
-  `builtIn?.chat.stop()`: stops the bubble's animation timers, closes the clones' window if the
-  clones are about, the vision's if she's having one, a spell's effects if they're showing and the
-  screen saver's windows if it's on, and, with the built-in chat, aborts a reply that is still
-  streaming. The loop over `stopKeepingOnTop` ends the windows'
-  on-top checks.
-- `void portalApps?.dispose()`: closes the Apps list's connection to JumpCloud, and stops waiting
-  for a browser sign-in if one is under way. `atlassian?.dispose()` does the same for Atlassian,
-  and stops the 5-minute checks.
+- `bubble.dispose()`, `clones.stop()`, `vision.stop()`, `effects.stop()`, `familiar.stop()`,
+  `screenSaver.dispose()`: stops the bubble's animation timers, and closes the clones' window if
+  the clones are about, the vision's if she's having one, a spell's effects if they're showing,
+  her cat's if it's there and the screen saver's windows if it's on. `fullScreen?.dispose()` and
+  `shellProbe?.dispose()` stop watching for full-screen apps and looking at Windows' shell. The
+  loop over `stopKeepingOnTop` ends the windows' on-top checks.
+- `google.cancelSignIn()`: stops waiting for a sign-in in the browser, if one is under way, which
+  closes its loopback listener. `mail.dispose()` stops checking the inbox.
 - `tray?.destroy()`: removes the tray icon now. Otherwise it can linger in the tray until the
   mouse passes over it.
 - `Promise.race([notes.flush(), timeout])`: waits for the draft to be written, or
@@ -1129,14 +1025,16 @@ straight away. It doesn't fire when Windows shuts down or logs off, which is wha
 
 Finally, `await windowsReady` waits until both pages have painted, and `bubble.start()` stands the
 character on the taskbar in its corner and shows it. Waiting avoids showing a window before its
-page has drawn anything. Then, as the comment says, `bubbleWindow.webContents.send(IPC.bubbleArrive)`
-tells the bubble's page that her window is showing, and the page plays her forming out of white
-motes (`BubbleView`, see [The pages](7-renderer-pages.md)), so she appears rather than just being
-there, and none of it is lost before the window shows.
+page has drawn anything. `fullScreen?.set(...)` then starts watching for full-screen apps, if
+Hide in full-screen apps is on. Then, as the comment says,
+`bubbleWindow.webContents.send(IPC.bubbleArrive)` tells the bubble's page that her window is
+showing, and the page plays her forming out of white motes (`BubbleView`, see
+[The pages](6-renderer-pages.md)), so she appears rather than just being there, and none of it is
+lost before the window shows.
 
 <!-- code: apps/desktop/src/main/index.ts#start.stopWatchingFront -->
 
-[`src/main/index.ts`, lines 721–735](../../apps/desktop/src/main/index.ts#L721-L735)
+[`src/main/index.ts`, lines 621–635](../../apps/desktop/src/main/index.ts#L621-L635)
 
 ```ts
 // For its first ten minutes, make sure the bubble isn't stuck behind other apps' windows (a
@@ -1159,8 +1057,10 @@ const stopWatchingFront =
 <!-- /code -->
 
 Then, for its first ten minutes, the app makes sure the bubble isn't stuck behind other apps'
-windows (`bubble/frontCheck.ts`, see [The bubble](5-bubble.md)). Started by Windows at sign-in,
+windows (`bubble/frontCheck.ts`, see [The bubble](4-bubble.md)). Started by Windows at sign-in,
 after other apps, the bubble could end up behind them even though its window was always on top.
+As the comment says, the check uses Windows' own shell, so on a Mac it's a function that does
+nothing (`() => {}`).
 
 - `isResting: () => bubble.currentMode === 'collapsed'`: only a character standing on the taskbar
   (or strolling along it, which is still `collapsed`) is checked; while the panel is open, or the
@@ -1174,175 +1074,11 @@ after other apps, the bubble could end up behind them even though its window was
   (`bubble/windows.ts`).
 - `app.once('before-quit', stopWatchingFront)`: no checks after quitting has begun.
 
-### `startBuiltInChat()`
-
-The built-in chat: Claude in the panel, reached through the Claude API with the user's JumpCloud
-sign-in. `start()` calls it only when the tenant's `chatApp` is `built-in`; with Claude Desktop
-none of this is created.
-
-Its one parameter, `deps`, holds what it needs from `start()`: the `tenant` (for the system
-prompt), its `signIn` and `claudeAccess` settings (passed separately because here they're known to
-exist), the `userData` folder, the `settings` service, the problem `log`, `broadcast` and the
-`bubble` controller. The first line takes them all out of `deps` again
-(`const { tenant, signIn, claudeAccess, ... } = deps`), so the code below reads as it did when it
-was part of `start()`. It returns a [`BuiltInChat`](#builtinchat): the `AuthManager` and the
-`ChatSession`, which `registerIpc()` and `getState` use.
-
-#### Claude
-
-<!-- code: apps/desktop/src/main/index.ts#startBuiltInChat.devBaseUrl,lastIdToken,backend,chat -->
-
-[`src/main/index.ts`, lines 755–779](../../apps/desktop/src/main/index.ts#L755-L779)
-
-```ts
-// Dev runs may point at a local test server; an installed app always talks to Anthropic.
-const devBaseUrl = !app.isPackaged ? process.env['ANTHROPIC_BASE_URL'] : undefined
-
-let lastIdToken: IdTokenSummary | { error: string } | null = null
-
-const backend = new AnthropicBackend({
-  baseURL: devBaseUrl || API_BASE_URL,
-  access: claudeAccess,
-  identityToken: async () => {
-    const token = await auth.freshIdToken()
-    lastIdToken = summarizeIdToken(token) // what the token says, never the token itself
-    return token
-  },
-})
-
-const chat = new ChatSession({
-  backend,
-  canChat: () => auth.canChat,
-  getEffort: () => settings.get().effort,
-  system: buildSystemPrompt(tenant),
-  onMessage: (message) => broadcast(IPC.chatMessage, message),
-  onReset: () => broadcast(IPC.chatReset),
-  onError: (error) => {
-    log('Claude request failed:', error)
-    // Anthropic refused to swap the sign-in: log what the token said, to compare with the rule.
-    if (classifyError(error) === 'not-allowed') log('The JumpCloud ID token sent:', lastIdToken)
-  },
-})
-```
-
-<!-- /code -->
-
-- `devBaseUrl`: lets a dev run send Claude requests to a local mock server named in
-  `ANTHROPIC_BASE_URL`. An installed build ignores the variable, so it can't be redirected.
-- `let lastIdToken`: a summary of the last JumpCloud ID token handed to Anthropic, kept only so it
-  can be logged if Anthropic refuses it. It's `null` until the first message is sent, and
-  `{ error: string }` if the token couldn't be decoded.
-- `identityToken: async () => {`: how `AnthropicBackend` gets a JumpCloud ID token to swap for
-  Claude access (see [Talking to Claude](4-claude.md)). It gets a new token from
-  `auth.freshIdToken()` and hands it on unchanged.
-- `const token = await auth.freshIdToken()`: `auth` is only declared further down. That's fine
-  because this function only runs later, when the first message is sent, by which time `auth`
-  exists. Calling it any earlier would throw.
-- `lastIdToken = summarizeIdToken(token)`: records what the token says (who issued it, its
-  audience, its lifetime, which claims it has) without the token itself, which could be swapped
-  for Claude access. `summarizeIdToken()` is in `auth/idToken.ts` (see
-  [JumpCloud sign-in](3-sign-in.md)).
-- `canChat: () => auth.canChat`, `getEffort: () => settings.get().effort`: functions rather than
-  values, so `ChatSession` reads the current sign-in and the current Fast/Balanced/Thorough choice
-  each time it sends.
-- `system: buildSystemPrompt(tenant)`: the system prompt (Claude's standing instructions), built
-  once from the app name, company name and any extra `systemPrompt` in `tenant.json`.
-- `onMessage`, `onReset`: each new or changed chat message, and "New conversation", are broadcast
-  to the pages.
-- `log('Claude request failed:', error)`: the chat itself shows a plain-English message; the log
-  gets the full error, including the status code and request ID.
-- `if (classifyError(error) === 'not-allowed')`: `classifyError()` (in `claude/errors.ts`) sorts
-  errors by what they mean for the user. `not-allowed` means Anthropic refused to swap the
-  JumpCloud token for Claude access. The token summary is then logged too, so it can be compared
-  with the federation rule in the Claude Console.
-- This logging was added to track down a real refusal. It had two causes: `tenant.json` held the
-  claude.ai organization ID instead of the Claude Console one, and the federation rule had no
-  expected audience. Without one, Anthropic requires the token's audience (`aud`) to be
-  `https://api.anthropic.com`, which JumpCloud ID tokens never have; the rule's audience must be
-  the JumpCloud client ID.
-
-#### Sign-in
-
-<!-- code: apps/desktop/src/main/index.ts#startBuiltInChat.missing,localIssuer,authState,auth -->
-
-[`src/main/index.ts`, lines 781–805](../../apps/desktop/src/main/index.ts#L781-L805)
-
-```ts
-const missing = missingSettings(signIn, claudeAccess)
-
-// Plain http is allowed only for a test identity provider on this PC, in dev runs.
-const localIssuer = !app.isPackaged && isLoopback(new URL(signIn.issuer))
-
-let authState: AuthStatus['state'] = 'checking'
-
-const auth = new AuthManager({
-  oidc: missing.length === 0 ? createOidc(signIn, { allowInsecure: localIssuer }) : null,
-  missing,
-  store: new SecretStore(join(userData, 'jumpcloud-session.bin'), safeStorageEncryptor),
-  redirectPort: signIn.redirectPort,
-  listen: (port) => listenForRedirect(port),
-  openBrowser: (url) => shell.openExternal(url),
-  onStatus: (status) => {
-    broadcast(IPC.authStatus, status)
-    // Signing in took the user to their browser; bring the chat back once it's done.
-    if (status.state === 'signed-in' && authState === 'signing-in') bubble.expand()
-    authState = status.state
-  },
-  onSignedOut: (reason) => {
-    backend.reset()
-    // Logging out clears the chat. If the sign-in expired, it stays, so after signing back in
-    // the user can carry on (Retry resends a message that failed).
-    if (reason === 'logout') chat.newConversation()
-  },
-  onError: (error) => log('JumpCloud sign-in failed:', error),
-})
-```
-
-<!-- /code -->
-
-`AuthManager` owns the JumpCloud sign-in (see [JumpCloud sign-in](3-sign-in.md)). JumpCloud is
-an _OpenID Connect_ (OIDC) provider: a standard way for an app to sign users in through the
-company's identity service in the browser.
-
-- `missingSettings(signIn, claudeAccess)`: the IDs still blank in `tenant.json`. If any are
-  missing, `oidc` is `null` and the chat box lists what IT still has to fill in instead of
-  offering to sign in.
-- `localIssuer`: OIDC normally requires `https`. A dev run pointed at a test identity provider on
-  this PC (`isLoopback()`) may use plain `http`; `createOidc(..., { allowInsecure })` passes that
-  on to the OIDC library.
-- `let authState`: the previous sign-in state. Inside `onStatus`, `auth.status` already holds the
-  new state, so the old one has to be remembered here.
-- `new SecretStore(join(userData, 'jumpcloud-session.bin'), safeStorageEncryptor)`: where the
-  sign-in is kept between runs, encrypted with
-  [`safeStorageEncryptor`](#safestorageencryptor).
-- `listen: (port) => listenForRedirect(port)`: starts the small web server on `127.0.0.1` that the
-  browser returns to after sign-in. `openBrowser: (url) => shell.openExternal(url)` opens the
-  JumpCloud page in the user's default browser.
-- `if (status.state === 'signed-in' && authState === 'signing-in') bubble.expand()`: signing in
-  sent the user to their browser. When it completes, the panel opens again so they can carry on
-  chatting. Renewing at startup goes from `checking` to `signed-in`, so it doesn't pop the panel
-  open.
-- `backend.reset()`: whenever nobody is signed in any more, `AnthropicBackend` drops its Claude
-  client and the Claude token it holds, so nothing from the old sign-in is reused.
-- `if (reason === 'logout') chat.newConversation()`: Log out clears the chat. If the sign-in
-  merely expired, the conversation stays so the user can sign back in and press Retry.
-- `onError: (error) => log('JumpCloud sign-in failed:', error)`: a failed sign-in or renewal goes
-  to the problem log; the chat box shows its own short message.
-
-Two statements end the function:
-
-- `void auth.init()`: loads the saved sign-in and renews it with JumpCloud. It isn't awaited, so
-  the windows appear while that happens; the result reaches the pages through `onStatus`. Waiting
-  for it would make this function `async`, and `start()` would then let a page's request in
-  before `registerIpc()` has run.
-- `return { auth, chat }`: the two services the IPC handlers and `getState` need. The backend
-  stays inside: only `chat` and `onSignedOut` use it.
-
 ### `safeStorageEncryptor`
 
 <!-- code: apps/desktop/src/main/index.ts#safeStorageEncryptor -->
 
-[`src/main/index.ts`, lines 811–816](../../apps/desktop/src/main/index.ts#L811-L816)
+[`src/main/index.ts`, lines 639–644](../../apps/desktop/src/main/index.ts#L639-L644)
 
 ```ts
 /** Windows DPAPI through Electron: only this Windows user can decrypt what it encrypts. */
@@ -1355,96 +1091,93 @@ const safeStorageEncryptor: Encryptor = {
 
 <!-- /code -->
 
-The encryption `SecretStore` uses for the saved sign-in. `SecretStore` only knows the small
+The encryption `SecretStore` uses for the saved Google sign-in. `SecretStore` only knows the small
 `Encryptor` interface (so the tests can give it a fake); this object fills it in with Electron's
 `safeStorage`.
 
 - `safeStorage`: Electron's API for encrypting strings with the operating system's own
   protection. On Windows that's _DPAPI_, which ties the encrypted data to the signed-in Windows
-  user, so another user of the same PC can't decrypt it.
+  user, so another user of the same PC can't decrypt it. (On a Mac, which the comment doesn't
+  mention, the key is kept in the user's Keychain.)
 - `isAvailable`: `safeStorage` only works once the app is ready. Nothing calls these methods
-  before then, because the `SecretStore` is created inside `startBuiltInChat()`, which `start()`
-  calls.
+  before then: the `SecretStore` is created inside `start()`, and first used by `google.init()`.
 
-### `withDevOverrides()`
+### `readDevOverride()`
 
-<!-- code: apps/desktop/src/main/index.ts#withDevOverrides -->
+<!-- code: apps/desktop/src/main/index.ts#readDevOverride -->
 
-[`src/main/index.ts`, lines 818–841](../../apps/desktop/src/main/index.ts#L818-L841)
+[`src/main/index.ts`, lines 646–654](../../apps/desktop/src/main/index.ts#L646-L654)
 
 ```ts
 /**
- * Dev runs only: where chats happen, and the sign-in and Claude access settings, can be
- * overridden from a JSON file named by DESKTOP_ASSIST_DEV_CONFIG, to test against a local
- * identity provider.
+ * Dev runs only: settings from a JSON file named by DESKTOP_ASSIST_DEV_CONFIG (see
+ * DevOverrideSchema), e.g. a Google client of the developer's own, or a test server.
  */
-async function withDevOverrides(tenant: Tenant): Promise<Tenant> {
+async function readDevOverride(): Promise<DevOverride | null> {
   const path = !app.isPackaged ? process.env['DESKTOP_ASSIST_DEV_CONFIG'] : undefined
-  if (!path) return tenant
-  const override = DevOverrideSchema.parse(JSON.parse(await readFile(path, 'utf8')))
+  if (!path) return null
+  return DevOverrideSchema.parse(JSON.parse(await readFile(path, 'utf8')))
+}
+```
+
+<!-- /code -->
+
+As its comment says, dev runs only: settings from a JSON file named by the
+`DESKTOP_ASSIST_DEV_CONFIG` environment variable, for example a Google client of the developer's
+own, or a test server in place of Google, without editing `tenant.json`.
+
+- `!app.isPackaged ? process.env['DESKTOP_ASSIST_DEV_CONFIG'] : undefined`: an installed copy never
+  reads the variable, so nobody can point a user's copy at another server by setting it.
+- `return null`: no file, so nothing is overridden.
+- `DevOverrideSchema.parse(JSON.parse(await readFile(path, 'utf8')))`: the file is checked against
+  [`DevOverrideSchema`](#testserverurl-devoverrideschema-and-devoverride), in which every field is
+  optional. A file that isn't JSON, or doesn't fit, throws, and the app shows the error instead of
+  starting.
+
+### `withDevOverride()`
+
+<!-- code: apps/desktop/src/main/index.ts#withDevOverride -->
+
+[`src/main/index.ts`, lines 656–667](../../apps/desktop/src/main/index.ts#L656-L667)
+
+```ts
+/** tenant.json with a dev run's overrides (see readDevOverride). */
+function withDevOverride(tenant: Tenant, override: DevOverride | null): Tenant {
+  if (!override) return tenant
   return TenantSchema.parse({
     ...tenant,
-    chatApp: override.chatApp ?? tenant.chatApp,
     startPage: override.startPage ?? tenant.startPage,
-    portal: override.portal ? { ...tenant.portal, ...override.portal } : tenant.portal,
-    atlassian: override.atlassian
-      ? { ...tenant.atlassian, ...override.atlassian }
-      : tenant.atlassian,
+    google: override.google
+      ? { clientId: '', ...tenant.google, ...override.google }
+      : tenant.google,
     updates: override.updates ? { ...tenant.updates, ...override.updates } : tenant.updates,
-    signIn: override.signIn ? { ...tenant.signIn, ...override.signIn } : tenant.signIn,
-    claudeAccess: override.claudeAccess
-      ? { ...tenant.claudeAccess, ...override.claudeAccess }
-      : tenant.claudeAccess,
   })
 }
 ```
 
 <!-- /code -->
 
-Returns the tenant config to use. In an installed build, or when `DESKTOP_ASSIST_DEV_CONFIG`
-isn't set, that's simply `tenant.json`. In a dev run, the JSON file named by that variable can
-replace where chats happen (`chatApp`) and some of the sign-in and Claude access settings, for
-example to try the built-in chat against a test identity provider, without editing `tenant.json`.
+As its comment says, `tenant.json` with a dev run's overrides.
 
-- `return tenant`: no override file, so the tenant is used as it is.
-- `DevOverrideSchema.parse(JSON.parse(await readFile(path, 'utf8')))`: the file is checked
-  against [`DevOverrideSchema`](#devoverrideschema), in which every field is optional.
-- `override.chatApp ?? tenant.chatApp`: the override's choice if it has one, otherwise the
+- `if (!override) return tenant`: no override file, so the tenant is used as it is.
+- `override.startPage ?? tenant.startPage`: the override's choice if it has one, otherwise the
   tenant's.
-- `override.signIn ? { ...tenant.signIn, ...override.signIn } : tenant.signIn`: `...` copies an
-  object's properties, and later ones win, so the override's fields replace the tenant's. The
-  merge only happens when the override has a `signIn`; a Claude Desktop tenant without one keeps
-  having none, rather than an empty object. `portal`, `atlassian`, `updates` and `claudeAccess`
-  work the same way, so a dev run can point the Apps list, Jira or Check for updates at a test
-  server. `startPage` is replaced like
-  `chatApp`.
+- `override.google ? { clientId: '', ...tenant.google, ...override.google } : tenant.google`: `...`
+  copies an object's properties, and later ones win, so the override's fields replace the
+  tenant's. `clientId: ''` comes first so the result always has a client ID, even when the tenant
+  has no `google` block and the override gives only a secret. The merge only happens when the
+  override has a `google`.
+- `override.updates ? { ...tenant.updates, ...override.updates } : tenant.updates`: the same for
+  Check for updates, so a dev run can point it at a test server.
 - `TenantSchema.parse({`: the result is checked again as a whole tenant, so an override can't
-  produce an invalid config. For example, switching to the built-in chat without sign-in settings
-  fails here, and the app shows the error instead of starting.
-
-### `isLoopback()`
-
-<!-- code: apps/desktop/src/main/index.ts#isLoopback -->
-
-[`src/main/index.ts`, lines 843–845](../../apps/desktop/src/main/index.ts#L843-L845)
-
-```ts
-function isLoopback(url: URL): boolean {
-  return ['127.0.0.1', 'localhost', '[::1]'].includes(url.hostname)
-}
-```
-
-<!-- /code -->
-
-Whether a URL points at this PC. The three names are the IPv4 address, the usual name and the
-IPv6 address for "this machine"; the URL parser keeps the square brackets around IPv6 addresses
-in `hostname`. Used only to decide whether plain `http` is allowed for a dev identity provider.
+  produce an invalid config, and the defaults (GitHub's addresses for `updates`) are filled in.
+- `googleEndpoints` isn't part of the tenant: `start()` hands it straight to `GoogleAccount`.
 
 ### `toArea` and `electronDisplays`
 
 <!-- code: apps/desktop/src/main/index.ts#toArea,electronDisplays -->
 
-[`src/main/index.ts`, lines 847–862](../../apps/desktop/src/main/index.ts#L847-L862)
+[`src/main/index.ts`, lines 669–684](../../apps/desktop/src/main/index.ts#L669-L684)
 
 ```ts
 /** Electron's `screen`, in the shape the bubble controller uses. All coordinates are DIPs. */
@@ -1469,11 +1202,11 @@ const electronDisplays: Displays = {
 <!-- /code -->
 
 The adapter between Electron's `screen` module and the `Displays` interface `BubbleController`
-uses (see [The bubble](5-bubble.md)). Keeping Electron behind this small interface is what lets
+uses (see [The bubble](4-bubble.md)). Keeping Electron behind this small interface is what lets
 `tests/bubbleController.test.ts` run the controller with two fake displays.
 
 - `toArea`: keeps only what the controller needs from a display: its ID, its bounds (the whole
-  screen, which nothing reads at the moment) and its work area (the screen minus the taskbar).
+  screen) and its work area (the screen minus the taskbar).
 - `DIPs`: device-independent pixels. On a display scaled to 150%, one DIP is 1.5 physical pixels.
   Electron's window positions and display sizes are all in DIPs, so the controller never has to
   think about scaling.
@@ -1485,13 +1218,13 @@ uses (see [The bubble](5-bubble.md)). Keeping Electron behind this small interfa
 - `screen.getCursorScreenPoint()`: where the mouse pointer is, used while dragging the bubble.
 
 These are defined at module level, before the app is ready, but `screen` is only touched when a
-method is called, which happens after `start()` has begun.
+method is called, which happens after `start()` has begun. `Performances` uses the same adapter.
 
 ### `fail()`
 
 <!-- code: apps/desktop/src/main/index.ts#fail -->
 
-[`src/main/index.ts`, lines 864–868](../../apps/desktop/src/main/index.ts#L864-L868)
+[`src/main/index.ts`, lines 686–690](../../apps/desktop/src/main/index.ts#L686-L690)
 
 ```ts
 function fail(error: unknown): void {
@@ -1517,12 +1250,13 @@ preferences file, and so on. Errors after `start()` has finished don't come here
 
 A small log of problems, written to `%APPDATA%\Desktop Wizard\logs\desktop-wizard.log` (in a dev
 run, the `Desktop Wizard (Dev)` folder) and printed to the terminal as well. An installed copy has
-no terminal, so without this file there would be no way to see why something failed on a user's PC,
-for example why Anthropic refused their sign-in. `start()` in `index.ts` creates the one log and
-gives it to the error callbacks of `NotesStore`, `ClaudeDesktop`, `PortalApps`, `Atlassian`,
-`ServiceDesk` and `Updater`, the uninstaller and the bubble controller's notes, or of `ChatSession`
-and `AuthManager` with the built-in chat. It's never given tokens, only errors and summaries such as
-the ID token summary.
+no terminal, so without this file there would be no way to see why something failed on a user's
+computer, for example why Google refused their sign-in or Gmail an inbox check. `start()` in
+`index.ts` creates the one log and gives it to the error callbacks of `NotesStore`,
+`ClaudeDesktop`, `GoogleAccount`, `Mail` and `Updater`, the uninstaller, the bubble controller's
+notes and the watch that keeps her in front. The module-level code writes one line to the same
+file, through a `createLog()` of its own, when it refuses a debugging switch. It's never given
+tokens, only errors and short messages.
 
 ### `MAX_LOG_BYTES` and `Log`
 
@@ -1629,7 +1363,7 @@ export function describe(detail: unknown): string {
     const fields = {
       status: extra.status ?? extra.statusCode,
       requestId: extra.requestID ?? extra.requestId,
-      // A refused sign-in swap keeps Anthropic's answer in `body`; other API errors in `error`.
+      // What the server said: some errors keep it in `body`, others in `error`.
       body: extra.body ?? extra.error,
     }
     const known = Object.entries(fields).filter(([, value]) => value != null)
@@ -1654,198 +1388,21 @@ Turns the `detail` into one line of text. Errors need special handling: `JSON.st
 - `detail as Error & {`: tells TypeScript the error may also have these extra fields, so they can
   be read. `&` combines two types.
 - `extra.status ?? extra.statusCode`, `extra.requestID ?? extra.requestId`: libraries name these
-  differently. The Anthropic SDK's API errors have `status` and `requestID`. Its error for a
-  refused token swap has `statusCode`, `requestId` and `body` (Anthropic's response, which says
-  why it refused). Taking whichever exists covers both. The request ID is what Anthropic support
-  needs to find a request.
-- `body: extra.body ?? extra.error`: Anthropic's response to the failed request. The refused-swap
-  error keeps it in `body`; the SDK's other API errors keep it in `error` (for example
-  `{"type":"error","error":{"type":"rate_limit_error",…}}`), so either is logged.
+  differently, so whichever exists is taken. In this app it's mostly `GmailError` (in
+  `Mail.ts`) that has a `status`, the HTTP status Gmail answered with; nothing in it sets a
+  request ID at the moment, but an error from a library might.
+- `body: extra.body ?? extra.error`: as the comment says, what the server said, which some errors
+  keep in `body` and others in `error`, so either is logged.
 - `value != null`: `!=` (rather than `!==`) is false for both `null` and `undefined`, so fields
   the error doesn't have are left out.
 - `JSON.stringify(Object.fromEntries(known))`: the fields found, as JSON, for example
-  `{"status":401,"requestId":"req_…"}`.
-- `describe(detail.cause)`: an error can carry the error that caused it in `cause`. The Anthropic
-  SDK wraps sign-in errors this way, so the cause is described too (and its cause, and so on,
-  since `describe()` calls itself).
-- `return JSON.stringify(detail)`: anything that isn't an error, such as the ID token summary, is
-  written as JSON. `JSON.stringify` throws for some values (an object that refers to itself, for
-  example), and `String(detail)` is used instead.
-
-## `src/main/formerName.ts`: carrying things over from the old name
-
-Desktop Wizard was called Desktop Assist up to version 1.0.0. Renaming it changed the installer's
-product name, and with it the names of the `.exe`, the uninstaller, the Start menu shortcut, the
-installer file and the data folder in `%APPDATA%`. A copy updated from 1.0.0 still has two things
-under the old name: its data (the preferences, the text box, the saved sign-ins, the log) in
-`%APPDATA%\Desktop Assist`, and, with "Start with Windows" on, a startup entry for
-`Desktop Assist.exe`, which the update has deleted. This small file carries both over, once, so
-updating loses nothing. `index.ts` calls `adoptFormerData()` before anything reads the data folder
-(see [Module-level code](#module-level-code)), and `SettingsService.init()` calls
-`adoptFormerLoginItem()` (see [`SettingsService.init()`](#settingsserviceinit)). What they need
-from the disk and from Windows is passed in, so `tests/formerName.test.ts` checks both with fakes.
-
-It doesn't move the screenshots. They go in a folder in Pictures named after the tenant's
-`appName`, now `Pictures\Desktop Wizard`; those taken before the update stay in
-`Pictures\Desktop Assist`.
-
-Some names deliberately stay as they were, because copies of 1.0.0 depend on them:
-
-- The app ID, `com.morsemicro.desktopassist` (`appId` in `electron-builder.cjs`, and the
-  AppUserModelID `start()` sets). Windows knows the install by it, so a new version installs over
-  the old one rather than beside it, and the installer renames the old shortcuts as it goes.
-- The install folder, `desktop-assist` in `%LOCALAPPDATA%\Programs` (`extraMetadata.name` in
-  `electron-builder.cjs`).
-- The text an update's signature signs, `desktop-assist-update <version> sha256:<hash>` (see
-  [`signedText()`](#signedtext-and-issigned)). A copy of 1.0.0 checks an update against exactly
-  that text, so changing it would cut those copies off from updates.
-- The release key's file on the PC that builds releases (`.desktop-assist\release-key.pem`), the
-  `DESKTOP_ASSIST_*` environment variables (for the release key, and for dev runs and tests), the
-  npm package names (`@desktop-assist/desktop`). Nobody using the app sees these, so there's
-  nothing to gain from moving them. (The GitHub repository kept the old name too, until 2.1.1:
-  it's now `Camby10101/Desktop-Wizard`. GitHub answers for a renamed repository under its old
-  name, and `ownDownloads()` in `updates.ts` lets copies that still ask by the old name download
-  from the new one.)
-
-### `PRODUCT_NAME` and `FORMER_NAME`
-
-<!-- code: apps/desktop/src/main/formerName.ts#PRODUCT_NAME,FORMER_NAME -->
-
-[`src/main/formerName.ts`, lines 4–13](../../apps/desktop/src/main/formerName.ts#L4-L13)
-
-```ts
-// Desktop Wizard was called Desktop Assist up to version 1.0.0. The installer's product name
-// changed with it, and so did the names of its .exe, its uninstaller, its shortcuts and its data
-// folder. Its app ID, its install folder and its update signatures didn't, so a new version still
-// installs over the old one (renaming the shortcuts as it goes). These carry over what a copy
-// updated from then had under the old name.
-
-/** The installer's product name (electron-builder.cjs): its .exe and uninstaller are named after it. */
-export const PRODUCT_NAME = 'Desktop Wizard'
-
-/** What it was called up to 1.0.0. */
-export const FORMER_NAME = 'Desktop Assist'
-```
-
-<!-- /code -->
-
-The comment at the top of the file is the story above in brief: what changed name with the
-installer's product name, what didn't, and that this file carries over what a copy updated from
-1.0.0 had under the old name.
-
-- `PRODUCT_NAME = 'Desktop Wizard'`: the installer's product name, as `productName` in
-  `electron-builder.cjs` sets it. As the comment says, the `.exe` and the uninstaller are named
-  after it ("Desktop Wizard.exe", "Uninstall Desktop Wizard.exe"). `index.ts` uses it twice: as the
-  name of the data folder, and to find the uninstaller for Settings → Uninstall (see
-  [`src/main/uninstall.ts`](#srcmainuninstallts-uninstalling)).
-- `FORMER_NAME = 'Desktop Assist'`: as its comment says, what it was called up to 1.0.0: the name
-  of the old data folder and of the old `.exe`.
-
-### `Folders`, `disk` and `adoptFormerData()`
-
-<!-- code: apps/desktop/src/main/formerName.ts#Folders,disk,adoptFormerData -->
-
-[`src/main/formerName.ts`, lines 15–44](../../apps/desktop/src/main/formerName.ts#L15-L44)
-
-```ts
-/** The bits of the file system adoptFormerData uses (the real ones unless a test gives others). */
-export interface Folders {
-  exists(path: string): boolean
-  rename(from: string, to: string): void
-}
-
-const disk: Folders = { exists: existsSync, rename: renameSync }
-
-/**
- * The data folder to use: `name` in `appData` (its preferences, the text box, the sign-in, logs).
- * The first time, when there's no such folder yet but there is one by its old name (`formerName`),
- * the old one is renamed, so nothing is lost. If that fails (another program has a file in it
- * open), the old one stays in use.
- */
-export function adoptFormerData(
-  appData: string,
-  name: string,
-  formerName: string,
-  folders: Folders = disk,
-): string {
-  const current = join(appData, name)
-  const former = join(appData, formerName)
-  if (folders.exists(current) || !folders.exists(former)) return current
-  try {
-    folders.rename(former, current)
-    return current
-  } catch {
-    return former
-  }
-}
-```
-
-<!-- /code -->
-
-- `Folders`: as its comment says, the two things it needs from the file system: whether a folder
-  exists, and renaming one. `disk` is the real thing, Node's `existsSync` and `renameSync`, and it's
-  the default for the last parameter, so `index.ts` leaves it out while the tests pass in a fake.
-- `adoptFormerData(appData, name, formerName)`: as the comment says, the data folder to use:
-  `name` in `appData` (`%APPDATA%`). `index.ts` gives it `PRODUCT_NAME` and `FORMER_NAME` for an
-  installed copy, and the same names with ` (Dev)` after them for a dev run.
-- `if (folders.exists(current) || !folders.exists(former)) return current`: the usual case. If the
-  new folder is there already (every start after the first), or there's no old one (a PC that never
-  had Desktop Assist), there's nothing to carry over, and the new folder is the one.
-- `folders.rename(former, current)`: otherwise this is the first start after the update, so the old
-  folder is renamed to the new name. Renaming moves the whole folder at once, without copying
-  anything: the preferences, the text box, the logs and the saved sign-ins, which still open,
-  because their encryption belongs to the Windows account, not to the folder's name.
-- `catch { return former }`: as the comment says, the rename fails if another program has a file in
-  the old folder open (a virus scan, say). Then the old folder stays in use for this run, so
-  nothing is lost, and the next start tries again.
-
-### `LoginItems` and `adoptFormerLoginItem()`
-
-<!-- code: apps/desktop/src/main/formerName.ts#LoginItems,adoptFormerLoginItem -->
-
-[`src/main/formerName.ts`, lines 46–64](../../apps/desktop/src/main/formerName.ts#L46-L64)
-
-```ts
-/** Windows' list of programs it starts at sign-in, as adoptFormerLoginItem uses it. */
-export interface LoginItems {
-  /** Whether Windows starts `exePath` at sign-in (this .exe, left out). */
-  startsAtLogin(exePath?: string): boolean
-  /** Has Windows start this .exe at sign-in. */
-  startAtLogin(): void
-}
-
-/**
- * Keeps "Start with Windows" on through the rename: if Windows still starts the old .exe at sign-in
- * ("Desktop Assist.exe", beside this one; the update removed it), it starts this one instead.
- * Returns whether it changed anything.
- */
-export function adoptFormerLoginItem(exePath: string, items: LoginItems): boolean {
-  const former = join(dirname(exePath), `${FORMER_NAME}.exe`)
-  if (items.startsAtLogin() || !items.startsAtLogin(former)) return false
-  items.startAtLogin()
-  return true
-}
-```
-
-<!-- /code -->
-
-- `LoginItems`: as its comment says, Windows' list of programs it starts at sign-in, as far as this
-  needs it: whether an `.exe` is on it (this one, if none is named), and putting this one on it.
-  `SettingsService.init()` passes in Electron's `app.getLoginItemSettings()` and
-  `app.setLoginItemSettings()`.
-- `adoptFormerLoginItem(exePath, items)`: as the comment says, keeps "Start with Windows" on
-  through the rename. The update replaced `Desktop Assist.exe` with `Desktop Wizard.exe` in the
-  same folder, but Windows' startup entry still names the old `.exe`, which isn't there any more.
-  Left like that, the app would stop starting with Windows after the update, and Settings would
-  show the switch off.
-- `former`: the old `.exe`'s path: the same folder as this one (`dirname(exePath)`), and
-  `Desktop Assist.exe`.
-- `if (items.startsAtLogin() || !items.startsAtLogin(former)) return false`: nothing to do if
-  Windows already starts this `.exe`, or doesn't start the old one: either the user had turned
-  "Start with Windows" off, which stays off, or this copy was never Desktop Assist.
-- `items.startAtLogin()`: otherwise, Windows is told to start this `.exe` instead. Electron names
-  the app's startup entry after its app ID, which didn't change, so this replaces the old entry
-  rather than adding a second one. It returns `true`, for the tests.
+  `{"status":403}` for a `GmailError`.
+- `describe(detail.cause)`: an error can carry the error that caused it in `cause`. When Google
+  or Gmail can't be reached, `GoogleUnavailableError` wraps the network's own error this way, so
+  the cause is described too (and its cause, and so on, since `describe()` calls itself).
+- `return JSON.stringify(detail)`: anything that isn't an error is written as JSON.
+  `JSON.stringify` throws for some values (an object that refers to itself, for example), and
+  `String(detail)` is used instead.
 
 ## `src/main/ipc.ts`: handling requests from the pages
 
@@ -1853,49 +1410,25 @@ _IPC_ (inter-process communication) is how the pages, which run in separate rend
 ask the main process to do things. The preload script gives each page `window.assist`, whose
 functions send messages on named channels (listed in `src/shared/ipc.ts`; see
 [Shared code and the preload bridge](1-shared-and-preload.md)). This file registers the main
-process's answer to every channel.
+process's answer to nearly every channel; the one exception is a trick's page saying it's ready,
+which `start()` answers itself.
 
 Two rules apply to every request: it must come from one of the app's own two windows, and its
 argument must pass a _zod schema_. (The one exception is the screen saver's "the user is back",
-which comes from its own windows and carries nothing; see `registerIpc()`.) zod is a validation library: a schema describes the shape a
-value must have (a string of at most so many characters, one of three words, and so on), and
-`schema.parse(value)` returns the value if it matches or throws if it doesn't. The pages are
-trusted code, but checking at this boundary means a bug or an injected script in a page can't
-send the main process something unexpected.
+which comes from its own windows and carries nothing; see `registerIpc()`.) zod is a validation
+library: a schema describes the shape a value must have (a string of at most so many characters,
+one of three words, and so on), and `schema.parse(value)` returns the value if it matches or
+throws if it doesn't. The pages are trusted code, but checking at this boundary means a bug or an
+injected script in a page can't send the main process something unexpected.
 
-Only the channels of the features in use are answered. With the built-in chat, the sign-in and
-chat channels have handlers; with Claude Desktop, the two `claudeDesktop...` channels do instead.
-The Apps list's channels are answered only when the tenant has a portal, Jira's only when it has
-an Atlassian site, the service desk page's only when it lists request types, and Check for
-updates' only when it has `updates`.
-
-### `BuiltInChat`
-
-<!-- code: apps/desktop/src/main/ipc.ts#BuiltInChat -->
-
-[`src/main/ipc.ts`, lines 37–41](../../apps/desktop/src/main/ipc.ts#L37-L41)
-
-```ts
-/** The built-in chat and the JumpCloud sign-in it needs. */
-export interface BuiltInChat {
-  auth: AuthManager
-  chat: ChatSession
-}
-```
-
-<!-- /code -->
-
-The two services of the built-in chat that the handlers call: `AuthManager` (the JumpCloud
-sign-in, see [JumpCloud sign-in](3-sign-in.md)) and `ChatSession` (the conversation, see
-[Talking to Claude](4-claude.md)). [`startBuiltInChat()`](#startbuiltinchat) in `index.ts`
-creates them and returns them in this shape. Keeping them together means there is no state in
-which one exists without the other.
+Nearly every channel is always answered. The one exception is Check for updates, whose channels
+have handlers only when the tenant has `updates`.
 
 ### `IpcContext`
 
 <!-- code: apps/desktop/src/main/ipc.ts#IpcContext -->
 
-[`src/main/ipc.ts`, lines 43–74](../../apps/desktop/src/main/ipc.ts#L43-L74)
+[`src/main/ipc.ts`, lines 27–56](../../apps/desktop/src/main/ipc.ts#L27-L56)
 
 ```ts
 export interface IpcContext {
@@ -1905,16 +1438,14 @@ export interface IpcContext {
   notes: NotesStore
   screenshots: ScreenshotService
   settings: SettingsService
-  /** The built-in chat and its sign-in, or null when chats happen in Claude Desktop. */
-  builtIn: BuiltInChat | null
-  /** Hands questions to Claude Desktop, or null when the chat is built in. */
-  claudeDesktop: ClaudeDesktop | null
-  /** The Apps list and the portal it comes from, or null when the tenant has no portal. */
-  apps: { list: PortalApps; portalUrl: string } | null
-  /** Jira and Confluence, or null when the tenant has no Atlassian site. */
-  atlassian: Atlassian | null
-  /** Raising IT requests and the user's requests page, or null without request types. */
-  serviceDesk: { desk: ServiceDesk; myRequestsUrl: string } | null
+  /** Hands questions to Claude Desktop. */
+  claudeDesktop: ClaudeDesktop
+  /** Opens a link in the default browser (shell.openExternal). */
+  openBrowser(url: string): Promise<void>
+  /** The Google account (for Mail, and so Google apps open in it). */
+  google: GoogleAccount
+  /** The Gmail inbox. */
+  mail: Mail
   /** Settings → Check for updates, or null when the tenant has no `updates`. */
   updater: Updater | null
   actions: ActionHandlers
@@ -1940,53 +1471,46 @@ are created there, so this file only needs their types, not how to build them.
 - `windows: BrowserWindow[]`: the bubble and panel windows; requests from any other page are
   refused (the clones', the vision's and the spells' windows included: their pages never call in).
   The screen saver's pages only ever say the user is back, which goes to `screenSaver` instead.
-- `builtIn: BuiltInChat | null`, `claudeDesktop: ClaudeDesktop | null`: where questions go.
-  Exactly one of the two is set, depending on the tenant's `chatApp` (see
-  [The chat: built in, or in Claude Desktop](#the-chat-built-in-or-in-claude-desktop)).
-- `apps: { list: PortalApps; portalUrl: string } | null`: the Apps list, and the portal's address
-  for "Open the JumpCloud portal"; `null` when the tenant has no portal.
-- `atlassian: Atlassian | null`, `serviceDesk: { desk: ServiceDesk; myRequestsUrl: string } | null`:
-  as their comments say, Jira and Confluence, and raising IT requests with the address of the user's
-  requests on the portal; each `null` when the tenant doesn't use it.
+- `controller`, `notes`, `screenshots`, `settings`: the bubble controller, the draft, the
+  screenshots and the preferences.
+- `claudeDesktop: ClaudeDesktop`: as the comment says, hands questions to Claude Desktop, which is
+  where every question goes (see [Claude Desktop](8-claude-desktop.md)).
+- `openBrowser(url)`: as the comment says, opens a link in the default browser. Google's apps and
+  Gmail are opened with it.
+- `google: GoogleAccount`, `mail: Mail`: the Google account and the Gmail inbox (see
+  [Google sign-in and Mail](3-google.md)). As the comment says, the account is used for Mail, and
+  so that Google's apps open in it.
 - `updater: Updater | null`: as the comment says, Check for updates, or `null` without `updates`.
 - `castSpell(spell: Spell): void`: as the comment says, the Spells menu: casts one of her spells
   (`castSpell` in `start()`).
 - `screenSaver: { wakeFrom(senderId: number): void }`: as the comment says, the screen saver,
   which its own windows' pages wake; they aren't among `windows`. Only the one method is needed,
   so that's all the type asks for (`ScreenSaver` in `src/main/screenSaver.ts` has it).
-- `uninstall(): UninstallResult`: Settings → Uninstall, ready-wired in `start()`.
+- `uninstall(): UninstallResult | Promise<UninstallResult>`: Settings → Uninstall, ready-wired in
+  `start()`. Windows' answers at once; a Mac's waits for the app to reach the Bin, hence the
+  promise.
+- `fullScreen: { set(on: boolean): void } | null`: as the comment says, stepping out of the way of
+  full-screen apps, or `null` where that can't be done (anywhere but Windows).
+- `pointerOverBubble(): boolean`: as the comment says, whether the mouse pointer is over her
+  window, while it's showing.
 - `getState(): AppState`: builds the full snapshot a page asks for when it first loads (defined
   in `start()`).
 
-### `NoArgs`, `FilePath`, `IssueKey`, `TimeSpent`, `ASK_PROBLEMS` and `ExternalUrl`
+### `NoArgs`, `FilePath`, `GmailId` and `ExternalUrl`
 
-<!-- code: apps/desktop/src/main/ipc.ts#NoArgs,FilePath,IssueKey,TimeSpent,ASK_PROBLEMS,ExternalUrl -->
+<!-- code: apps/desktop/src/main/ipc.ts#NoArgs,FilePath,GmailId,ExternalUrl -->
 
-[`src/main/ipc.ts`, lines 76–103](../../apps/desktop/src/main/ipc.ts#L76-L103)
+[`src/main/ipc.ts`, lines 58–73](../../apps/desktop/src/main/ipc.ts#L58-L73)
 
 ```ts
 const NoArgs = z.undefined()
 
 const FilePath = z.string().min(1).max(1024)
 
-const IssueKey = z.string().regex(/^[A-Z][A-Z0-9_]{1,9}-\d{1,7}$/)
+/** Gmail's IDs for an email or a conversation. */
+const GmailId = z.string().regex(/^[0-9a-zA-Z_-]{1,64}$/)
 
-/** Jira's time format: weeks, days, hours and minutes ("1h 30m"). */
-const TimeSpent = z
-  .string()
-  .trim()
-  .regex(/^(?=.*\d)(\d{1,3}w ?)?(\d{1,3}d ?)?(\d{1,3}h ?)?(\d{1,4}m)?$/)
-
-/** What to say when an issue couldn't be handed to Claude Desktop. */
-const ASK_PROBLEMS: Record<Extract<AskResult, { ok: false }>['reason'], string> = {
-  empty: 'There was nothing to ask.',
-  'too-long': 'That issue is too long to open in Claude.',
-  'not-installed': "Claude Desktop isn't installed on this PC. Ask IT to install it.",
-  'missing-screenshot': 'An attached screenshot is missing.',
-  failed: "Couldn't open Claude Desktop. Try again.",
-}
-
-/** Only web and email links may be opened from the chat (no file:, javascript: and so on). */
+/** Only web and email links may be opened from the pages (no file:, javascript: and so on). */
 const ExternalUrl = z
   .string()
   .max(4096)
@@ -2007,24 +1531,21 @@ Schemas used by several channels.
   argument arrives as `undefined`; anything else is rejected.
 - `FilePath`: only checks for a sensible string. The real check, that the file is inside the
   screenshots folder, is done by `ScreenshotService` (`owns()`).
-- `IssueKey`: a Jira issue key such as `ISD-1234`, the same pattern as `isIssueKey()` in
-  `src/shared/jira.ts`. Every Jira channel that takes a key checks it.
-- `TimeSpent`: as the comment says, Jira's way of writing time spent, such as `30m` or `1h 30m`
-  (explained with `TIME_SPENT` in [The Jira and service desk pages](12-atlassian-pages.md)).
-  `.trim()` comes before the check, so spaces around it don't matter.
-- `ASK_PROBLEMS`: as the comment says, what to say when asking Claude about an issue couldn't be
-  handed to Claude Desktop, one message for each of `AskResult`'s failure reasons.
-- `.refine(...)`: adds a custom check to a schema. Here the string must parse as a URL and use
-  `http:`, `https:` (opened in the browser) or `mailto:` (opened in the email app), so a link in a
-  Claude reply can't open a local file (`file:`), run script (`javascript:`) or launch another
-  program through its own URL scheme. `new URL()` throws for
-  text that isn't a URL, hence the `try`/`catch`.
+- `GmailId`: as the comment says, Gmail's ID for an email or a conversation: 1 to 64 letters,
+  digits, `_` or `-`. Gmail's IDs are usually 16 hex digits, so this is generous, but it
+  keeps anything that could change the meaning of an address (`/`, `?`, `#`, `.`) out of the
+  addresses `Mail` builds from it.
+- `.refine(...)`: adds a custom check to a schema. Here, as the comment says, the string must parse
+  as a URL and use `http:`, `https:` (opened in the browser) or `mailto:` (opened in the email
+  app), so a page can't open a local file (`file:`), run script (`javascript:`) or launch another
+  program through its own URL scheme. `new URL()` throws for text that isn't a URL, hence the
+  `try`/`catch`.
 
 ### `registerIpc()`
 
 <!-- code: apps/desktop/src/main/ipc.ts#registerIpc -->
 
-[`src/main/ipc.ts`, lines 105–407](../../apps/desktop/src/main/ipc.ts#L105-L407)
+[`src/main/ipc.ts`, lines 75–267](../../apps/desktop/src/main/ipc.ts#L75-L267)
 
 ```ts
 /** Wires every renderer request to the main process. All arguments are validated with zod. */
@@ -2104,9 +1625,6 @@ export function registerIpc(ctx: IpcContext): void {
 
   handle(IPC.settingsGet, NoArgs, () => ctx.settings.get())
   handle(IPC.settingsSetAutoStart, z.boolean(), (enabled) => ctx.settings.setAutoStart(enabled))
-  handle(IPC.settingsSetEffort, z.enum(['low', 'medium', 'high']), (effort) =>
-    ctx.settings.setEffort(effort),
-  )
   handle(IPC.settingsSetAutoSend, z.boolean(), (autoSend) => ctx.settings.setAutoSend(autoSend))
   handle(IPC.settingsSetHideInFullScreen, z.boolean(), async (hide) => {
     const settings = await ctx.settings.setHideInFullScreen(hide)
@@ -2166,29 +1684,35 @@ export function registerIpc(ctx: IpcContext): void {
     ({ id, favorite }) => ctx.settings.setFavoriteApp(id, favorite),
   )
 
-  if (ctx.claudeDesktop) registerClaudeDesktop(ctx.claudeDesktop)
-  if (ctx.apps) registerApps(ctx.apps)
+  // Opening one of Google's apps, in the signed-in account if there is one. The address is made
+  // here, from the app's ID: the page can't open anything else this way.
+  handle(IPC.appsOpen, z.enum(GOOGLE_APP_IDS), async (id) => {
+    const app = GOOGLE_APPS.find((one) => one.id === id)!
+    await ctx.openBrowser(googleAppUrl(app, ctx.google.user?.email ?? null))
+    // The browser is coming to the front; get out of its way.
+    ctx.controller.collapse()
+  })
 
-  function registerApps({ list, portalUrl }: NonNullable<IpcContext['apps']>): void {
-    handle(IPC.appsGet, z.boolean(), (refresh) => list.get(refresh))
-    // Connecting happens in the browser and can take minutes, so this returns straight away;
-    // progress is broadcast on IPC.appsState. No tokens ever reach the renderer.
-    handle(IPC.appsSignIn, NoArgs, () => void list.signIn())
-    handle(IPC.appsCancelSignIn, NoArgs, () => list.cancelSignIn())
-    handle(IPC.appsOpen, z.string().min(1).max(200), async (id) => {
-      const opened = await list.open(id)
-      // The browser is coming to the front; get out of its way.
-      if (opened) ctx.controller.collapse()
-      return opened
-    })
-    handle(IPC.appsOpenPortal, NoArgs, async () => {
-      await shell.openExternal(portalUrl)
-      ctx.controller.collapse()
-    })
-  }
-  if (ctx.builtIn) registerBuiltInChat(ctx.builtIn)
-  if (ctx.atlassian) registerAtlassian(ctx.atlassian)
-  if (ctx.serviceDesk) registerServiceDesk(ctx.serviceDesk)
+  // Signing in happens in the browser and can take minutes, so this returns straight away;
+  // progress is broadcast on IPC.googleState. No tokens ever reach the pages.
+  handle(IPC.googleGet, NoArgs, () => ctx.google.current)
+  handle(IPC.googleSignIn, NoArgs, () => void ctx.google.signIn())
+  handle(IPC.googleCancelSignIn, NoArgs, () => ctx.google.cancelSignIn())
+  handle(IPC.googleSignOut, NoArgs, () => ctx.google.signOut())
+
+  handle(IPC.mailGet, z.boolean(), (refresh) => ctx.mail.refresh(refresh))
+  handle(IPC.mailMarkSeen, NoArgs, () => ctx.mail.markSeen())
+  handle(IPC.mailSearch, z.string().max(500), (query) => ctx.mail.search(query))
+  handle(IPC.mailOpen, GmailId, (id) => ctx.mail.open(id))
+  handle(IPC.mailOpenInGmail, GmailId, async (threadId) => {
+    const link = ctx.mail.gmailLink(threadId)
+    if (!link) return false
+    await ctx.openBrowser(link)
+    ctx.controller.collapse()
+    return true
+  })
+
+  registerClaudeDesktop(ctx.claudeDesktop)
   if (ctx.updater) registerUpdates(ctx.updater)
 
   function registerUpdates(updater: Updater): void {
@@ -2198,92 +1722,6 @@ export function registerIpc(ctx: IpcContext): void {
     handle(IPC.updatesCheck, NoArgs, () => {
       void updater.checkAndInstall()
       return updater.current
-    })
-  }
-
-  function registerAtlassian(atlassian: Atlassian): void {
-    handle(IPC.atlassianGet, NoArgs, () => atlassian.current)
-    // Connecting happens in the browser and can take minutes, so this returns straight away;
-    // progress is broadcast on IPC.atlassianState. No tokens ever reach the renderer.
-    handle(IPC.atlassianSignIn, NoArgs, () => void atlassian.signIn())
-    handle(IPC.atlassianCancelSignIn, NoArgs, () => atlassian.cancelSignIn())
-    handle(IPC.atlassianSignOut, NoArgs, () => atlassian.signOut())
-    handle(IPC.atlassianRetry, NoArgs, () => void atlassian.retry())
-    handle(IPC.atlassianFeed, z.boolean(), (refresh) => atlassian.feed(refresh))
-    handle(IPC.atlassianMarkNotificationsRead, z.string().min(1).max(200).optional(), (id) =>
-      atlassian.markNotificationsRead(id),
-    )
-    handle(IPC.atlassianMarkRequestsRead, IssueKey.optional(), (key) =>
-      atlassian.markRequestsRead(key),
-    )
-    handle(IPC.atlassianSearch, z.string().max(200), (query) => atlassian.search(query))
-    handle(IPC.atlassianIssue, IssueKey, (key) => atlassian.issue(key))
-    handle(
-      IPC.atlassianTransition,
-      z.object({ key: IssueKey, transitionId: z.string().regex(/^\d{1,10}$/) }),
-      ({ key, transitionId }) => atlassian.transition(key, transitionId),
-    )
-    handle(
-      IPC.atlassianComment,
-      z.object({ key: IssueKey, body: z.string().trim().min(1).max(10_000) }),
-      ({ key, body }) => atlassian.comment(key, body),
-    )
-    handle(
-      IPC.atlassianLogWork,
-      z.object({ key: IssueKey, timeSpent: TimeSpent }),
-      ({ key, timeSpent }) => atlassian.logWork(key, timeSpent),
-    )
-    handle(IPC.atlassianArticles, z.string().max(2000), (text) => atlassian.articles(text))
-    handle(IPC.atlassianProjectKeys, NoArgs, () => atlassian.projectKeys())
-    handle(
-      IPC.atlassianAsk,
-      z.object({ key: IssueKey, prompt: z.enum(['summarise', 'reply', 'next-steps']) }),
-      async ({ key, prompt }): Promise<AskAboutIssueResult> => {
-        const built = await atlassian.prompt(key, prompt, MAX_PROMPT_LENGTH)
-        if (!built.ok) return built
-        if (ctx.claudeDesktop) {
-          const result = await ctx.claudeDesktop.ask(built.prompt, [])
-          if (!result.ok) return { ok: false, message: ASK_PROBLEMS[result.reason] }
-          // Claude Desktop is coming to the front; get out of its way.
-          ctx.controller.collapse()
-          return { ok: true, inChat: false }
-        }
-        if (ctx.builtIn) {
-          const status = ctx.builtIn.chat.send(built.prompt, [], [])
-          if (status === 'sent') return { ok: true, inChat: true }
-          return {
-            ok: false,
-            message:
-              status === 'busy'
-                ? 'Claude is still answering. Try again in a moment.'
-                : 'Sign in with JumpCloud first.',
-          }
-        }
-        return { ok: false, message: "Asking Claude isn't set up." }
-      },
-    )
-  }
-
-  function registerServiceDesk({ desk, myRequestsUrl }: NonNullable<IpcContext['serviceDesk']>) {
-    handle(IPC.serviceDeskPcDetails, NoArgs, () => desk.pcDetails())
-    // The request: the form's fields, plus the screenshots attached to the text box.
-    handle(
-      IPC.serviceDeskRaise,
-      z.object({
-        requestTypeId: z.string().regex(/^\d{1,10}$/),
-        summary: z.string().max(255),
-        includePcDetails: z.boolean(),
-      }),
-      async (request): Promise<RaiseResult> => {
-        const result = await desk.raise(request, ctx.notes.get().attachments)
-        // The browser is coming to the front; get out of its way.
-        if (result.ok) ctx.controller.collapse()
-        return result
-      },
-    )
-    handle(IPC.serviceDeskOpenMyRequests, NoArgs, async () => {
-      await shell.openExternal(myRequestsUrl)
-      ctx.controller.collapse()
     })
   }
 
@@ -2302,43 +1740,15 @@ export function registerIpc(ctx: IpcContext): void {
       },
     )
   }
-
-  function registerBuiltInChat({ auth, chat }: BuiltInChat): void {
-    // Sign-in happens in the browser and can take minutes, so these return straight away;
-    // progress is broadcast on IPC.authStatus. No tokens ever reach the renderer.
-    handle(IPC.authSignIn, NoArgs, () => void auth.signIn())
-    handle(IPC.authCancel, NoArgs, () => auth.cancelSignIn())
-    handle(IPC.authSignOut, NoArgs, () => auth.signOut())
-    handle(IPC.authRetry, NoArgs, () => void auth.retry())
-
-    // Sends the draft: the text from the box plus the screenshots attached to it.
-    handle(IPC.chatSend, z.string().max(MAX_NOTE_LENGTH), (text): SendResult => {
-      if (chat.busy) return { ok: false, reason: 'busy' }
-      const draft = ctx.notes.get()
-      const images: OutgoingImage[] = []
-      for (const attachment of draft.attachments) {
-        const image = ctx.screenshots.forClaude(attachment.path)
-        if (!image) return { ok: false, reason: 'missing-screenshot' }
-        images.push(image)
-      }
-      const status = chat.send(text, images, draft.attachments)
-      if (status !== 'sent') return { ok: false, reason: status }
-      return { ok: true, notes: ctx.notes.clear() }
-    })
-    handle(IPC.chatStop, NoArgs, () => chat.stop())
-    handle(IPC.chatRetry, NoArgs, () => chat.retry())
-    handle(IPC.chatNew, NoArgs, () => chat.newConversation())
-  }
 }
 ```
 
 <!-- /code -->
 
 Registers a handler for every channel the app uses, once, at startup. The first part sets up a
-sender check and two helpers; the rest is one line (or a few) per channel, grouped by area. The
-channels of the two kinds of chat are registered by two inner functions, `registerClaudeDesktop()`
-and `registerBuiltInChat()`, and only one of them runs. The Apps list, Jira, the service desk and
-Check for updates have inner functions of their own too.
+sender check and two helpers; the rest is one line (or a few) per channel, grouped by area.
+Claude Desktop's channels and Check for updates' are registered by two inner functions,
+`registerClaudeDesktop()` and `registerUpdates()`.
 
 **The sender check and the two helpers**
 
@@ -2362,15 +1772,22 @@ Check for updates have inner functions of their own too.
 
 - `handle(IPC.getState, ...)`: the snapshot each page loads at startup.
 - `ipcMain.on(IPC.screensaverWake, ...)`: as the comment says, from the screen saver's pages, which
-  aren't among `windows`, so it's registered straight on `ipcMain` rather than through `on()`, whose
-  `trusted` check would drop it. Instead `ctx.screenSaver.wakeFrom(event.sender.id)` hands over
-  the sender's id, and the screen saver listens only to its own windows' pages. It carries no
+  aren't among `windows`, so it's registered straight on `ipcMain` rather than through `on()`,
+  whose `trusted` check would drop it. Instead `ctx.screenSaver.wakeFrom(event.sender.id)` hands
+  over the sender's id, and the screen saver listens only to its own windows' pages. It carries no
   argument, so there's nothing to check, and the worst another page could do is end the screen
   saver.
 - `IPC.bubbleClick`, `IPC.bubbleDragStart`, `IPC.bubbleDragEnd`, `IPC.collapse`: forwarded to the
   matching `BubbleController` methods.
 - `z.number().finite().optional()`: the bubble click's press time, a real number (not `NaN` or
   infinity), or nothing.
+- `IPC.bubbleDragHold` → `dragHeld()`: while she's carried, her page says every so often that the
+  mouse button is still down. If that stops (a release the page never heard about, say), the
+  controller lets her go rather than leave her stuck to the pointer.
+- `IPC.bubblePet` → `pet()`: she was double-clicked, so she gets hearts and a happy wiggle.
+- `handle(IPC.bubblePointerInside, ...)`: whether the pointer is over her window now
+  (`ctx.pointerOverBubble()`). Her page uses it to check her glow, as it isn't always told when
+  the pointer leaves.
 - `setIgnoreMouseEvents(!interactive, { forward: true })`: click-through for the panel. While the
   pointer is over a see-through area, the page asks for mouse input to be ignored, so clicks go to
   the window underneath; `forward: true` keeps sending pointer movement to the page so it can
@@ -2379,15 +1796,19 @@ Check for updates have inner functions of their own too.
 
 **Actions, links and the clipboard**
 
-- `z.enum(COMMAND_ACTION_IDS)`: only the `command` actions (service desk, Screenshot, Screen saver
-  and Close) are accepted. `ctx.actions[id]()` runs the matching handler from `actions.ts` and returns its
-  result, which the panel shows as a toast. The Settings and Spells icons are `popover` actions
-  that never leave the page; what's in their menus has channels of its own (below).
-- `shell.openExternal(url)`: opens a link from a Claude reply (or the Claude Desktop download
-  page) in the default browser, after `ExternalUrl` has checked it (an email link opens the email
-  app instead).
-- `z.string().max(1_000_000)`: the text of a chat message whose Copy button was pressed, capped
-  at a million characters (`_` is just a digit separator). `clipboard.writeText` puts it on the Windows clipboard.
+- `z.enum(COMMAND_ACTION_IDS)`: only the `command` actions (Screenshot, Screen saver and Close)
+  are accepted. `ctx.actions[id]()` runs the matching handler from `actions.ts` and returns its
+  result, which the panel shows as a toast. The other icons (Ask Claude, Apps, Mail, Settings and
+  Spells) are `popover` actions that never leave the page; what's in them has channels of its own
+  (below).
+- `handle(IPC.appUninstall, NoArgs, () => ctx.uninstall())`: Settings → Uninstall. On success the
+  app is already quitting.
+- `shell.openExternal(url)`: opens a link from the panel in the default browser, after
+  `ExternalUrl` has checked it (an email link opens the email app instead). The pages use it for
+  Claude Desktop's download page and for "More Google apps".
+- `z.string().max(1_000_000)`: text to copy, capped at a million characters (`_` is just a digit
+  separator). `clipboard.writeText` puts it on the clipboard. The bridge offers it as
+  `assist.copyText()`, though no page calls it at the moment.
 
 **The draft**
 
@@ -2399,23 +1820,32 @@ Check for updates have inner functions of their own too.
   is), or `no-screenshots` if there are none at all; the page shows either as an error.
 - `z.string().min(1).max(64)`: an attachment ID (a UUID, 36 characters).
 - `IPC.notesClear`: empties the text box and removes its screenshots (Clear text box in the
-  Settings menu, with Claude Desktop). It returns the empty draft, which the panel shows.
+  Settings menu). It returns the empty draft, which the panel shows.
 
 **Screenshots and settings**
 
 - `IPC.screenshotThumbnail`, `IPC.screenshotOpen`, `IPC.screenshotsOpenFolder`: a small preview
   for a chip, opening a screenshot in the default image viewer, and opening the folder. The two
   that take a path refuse one outside the screenshots folder.
-- `IPC.settingsGet`, `IPC.settingsSetAutoStart`, `IPC.settingsSetEffort`,
-  `IPC.settingsSetAutoSend`: the Settings menu. Each returns the full, current settings, so the
-  menu always shows what actually took effect. (The menu offers the response style only with the
-  built-in chat, and "Send in Claude automatically" only with Claude Desktop.)
+- `IPC.settingsGet`, `IPC.settingsSetAutoStart`, `IPC.settingsSetAutoSend`: the Settings menu.
+  Each returns the full, current settings, so the menu always shows what actually took effect.
+  (The menu offers "Send in Claude automatically" only where the app can press send in Claude
+  Desktop, which is Windows.)
+- `IPC.settingsSetHideInFullScreen`: the Hide in full-screen apps switch. The choice is saved, and
+  then `ctx.fullScreen?.set(hide)` starts or stops watching for full-screen apps; `?.` skips that
+  where there's no watcher.
 - `IPC.settingsSetTheme`, `z.enum(['dark', 'light'])`: the settings menu's Light mode switch.
-- `IPC.settingsSetHabits`: the menu's Stand still and No idle animations switches. The schema is an
-  object with either or both of `standStill` and `noIdles`, each `true` or `false`; `.strict()`
-  refuses any other field, so a page can't slip some other preference in. `ctx.settings.setHabits()`
-  saves the change and returns the settings as they now are, which `ctx.controller.setHabits()`
-  applies to her at once (she stops a walk of her own, say); then the page gets them back.
+- `IPC.settingsSetHabits`: the menu's Stand still, No idle animations and No hat switches. The
+  schema is an object with any of `standStill`, `noIdles` and `noHat`, each `true` or `false`;
+  `.strict()` refuses any other field, so a page can't slip some other preference in.
+  `ctx.settings.setHabits()` saves the change and returns the settings as they now are, which
+  `ctx.controller.setHabits()` applies to her at once (she stops a walk of her own, say). As the
+  comment says, when the hat was switched, `IPC.hatChanged` tells her windows, which redraw her
+  with or without it. `window.isDestroyed()` skips a window that's already closed (while the app
+  quits, say). Then the page gets the settings back.
+- `IPC.settingsSetRobeColor`: the robe colour picker. The schema is the same as the preference's:
+  `#` and six hex digits, or `null` for the accent colour again. As the comment says, it's saved
+  and her windows are told (`IPC.robeColorChanged`), so she changes as it's picked.
 - `IPC.characterSetSize`: the Smaller and Bigger buttons under Size in the settings menu.
   `z.number().refine(...)` accepts only one of `CHARACTER_SIZES` (from `src/shared/geometry.ts`);
   `CHARACTER_SIZES as readonly number[]` lets `includes()` take any number, since on the list's own
@@ -2424,104 +1854,64 @@ Check for updates have inner functions of their own too.
   `ctx.settings.setCharacterScale(scale)` saves the size asked for, not the size she may have been
   kept to, so next time she starts at that size again wherever it fits. The answer is her size as
   it now is (a `CharacterSize`).
-- `IPC.characterCastSpell`, `z.enum(SPELLS)`: a spell from the Spells menu. Only the ten names in
+- `IPC.characterCastSpell`, `z.enum(SPELLS)`: a spell from the Spells menu. Only the names in
   `SPELLS` (`src/shared/spells.ts`) pass, and `ctx.castSpell(spell)` casts it (see
   [Her clones, and casting spells](#her-clones-and-casting-spells)). It answers nothing; the page
   sees what happens through her pose.
-- `IPC.settingsSetFavoriteApp`: a star in the Apps list. Its schema,
+- `IPC.settingsSetFavoriteApp`: a star on the apps page. Its schema,
   `z.object({ id: ..., favorite: z.boolean() })`, checks an object field by field, and
   `({ id, favorite })` unpacks it.
 
-**Uninstall**
+**Google's apps**
 
-- `handle(IPC.appUninstall, NoArgs, () => ctx.uninstall())`: Settings → Uninstall. On success the
-  app is already quitting.
+- `handle(IPC.appsOpen, z.enum(GOOGLE_APP_IDS), ...)`: opens one of Google's apps from the apps
+  page. As the comment says, the page sends only the app's ID, and the address is made here, from
+  `GOOGLE_APPS` in `src/shared/googleApps.ts`, so the page can't open anything else this way.
+  `z.enum()` lets through only IDs on that list, which is why `find(...)!` can promise TypeScript
+  that the app is there.
+- `googleAppUrl(app, ctx.google.user?.email ?? null)`: the app's address, with the signed-in
+  account's email added (`authuser`) so the app opens in that account even when the browser is
+  signed in to several. Without a Google sign-in it's the plain address, and the browser uses
+  whichever account it has.
+- `ctx.controller.collapse()`: as the comment says, the browser is coming to the front, so the
+  panel closes to get out of its way.
 
-**Built-in chat, Claude Desktop, the Apps list, Jira, the service desk and updates**
+**The Google account**
 
-- `if (ctx.claudeDesktop) registerClaudeDesktop(ctx.claudeDesktop)`,
-  `if (ctx.builtIn) registerBuiltInChat(ctx.builtIn)`: `start()` sets exactly one of the two, so
-  only that chat's channels get handlers. If a page called one of the other chat's channels
-  anyway, Electron would reject its promise, because nothing is registered for it.
-- `if (ctx.apps) registerApps(ctx.apps)`: the same for the Apps list, when there's a portal.
-  `registerAtlassian()`, `registerServiceDesk()` and `registerUpdates()` likewise run only when
-  `start()` passed an `atlassian`, a `serviceDesk` or an `updater`.
-- `function registerClaudeDesktop(...)`, `function registerBuiltInChat(...)`: declared inside
-  `registerIpc()`, so they can use `handle()` and `ctx`. The other four too. They're called above
-  the lines that declare them, which works because JavaScript sets up a block's `function`
-  declarations before running it (this is called _hoisting_).
+- `handle(IPC.googleGet, NoArgs, () => ctx.google.current)`: the account's state (not set up,
+  loading, signed out, perhaps with a message, signing in, or signed in and as whom), which the
+  panel asks for when it loads.
+- `() => void ctx.google.signIn()`: as the comment says, signing in happens in the browser and can
+  take minutes. `void` discards the promise, so the page's call returns at once; progress arrives
+  as `IPC.googleState` broadcasts.
+- `ctx.google.cancelSignIn()`, `ctx.google.signOut()`: stop waiting for the browser, and sign out
+  (which also asks Google to revoke the sign-in).
+- No handler returns a token: as the comment says, the pages only ever see the state and the
+  user's name and email.
 
-**Claude Desktop** (`registerClaudeDesktop()`)
+**Mail**
 
-- `IPC.claudeDesktopInstalled`: whether Claude Desktop is installed, which the panel asks each
-  time it opens.
-- `handle(IPC.claudeDesktopAsk, ...)`: hands the draft to Claude Desktop (see
-  [`ClaudeDesktop.ask()`](9-claude-desktop.md)): the text from the box plus the screenshots
-  attached to the draft. The length cap is the draft's own; `ask()` applies Claude Desktop's
-  lower limit itself and answers `too-long`.
-- `if (!result.ok) return result`: a failure (`empty`, `too-long`, `not-installed`,
-  `missing-screenshot` or `failed`) goes straight back to the panel, which shows a toast. The
-  draft is kept.
-- `ctx.controller.collapse()`: on success Claude Desktop comes to the front with the question, so
-  the panel closes to get out of its way. `ask()` returns as soon as Claude is opening, so this
-  happens straight away; sending the question in Claude carries on in the background.
-- `{ ...result, notes: ctx.notes.clear() }`: the outcome (including how many screenshots were
-  copied) plus the emptied draft, so the text box clears, as after sending in the built-in chat.
+- `handle(IPC.mailGet, z.boolean(), (refresh) => ctx.mail.refresh(refresh))`: the inbox. With
+  `true` it's checked again first; with `false` only if the last check is more than a few seconds
+  old. The preload always sends `true` or `false`.
+- `IPC.mailMarkSeen`: the Mail page was looked at, so its emails no longer count as new.
+- `z.string().max(500)`: a search, capped.
+- `handle(IPC.mailOpen, GmailId, ...)`: one email, by its ID, as plain text (see
+  [`Mail.open()`](3-google.md)).
+- `IPC.mailOpenInGmail`: opens an email's conversation in Gmail in the browser, by the
+  conversation's ID. `ctx.mail.gmailLink(threadId)` builds the address, in the signed-in account;
+  it's `null` if nobody is signed in, and the page is told `false`. Otherwise the browser opens,
+  the panel closes, and the answer is `true`.
 
-**The Apps list** (`registerApps()`)
+**Claude Desktop and updates**
 
-- `({ list, portalUrl }: NonNullable<IpcContext['apps']>)`: `IpcContext['apps']` is the type of
-  that field, and `NonNullable<...>` the same without `null`, since this only runs when there is a
-  portal.
-- `handle(IPC.appsGet, z.boolean(), (refresh) => list.get(refresh))`: the list, loading it if
-  needed. The preload always sends `true` or `false`.
-- `() => void list.signIn()`: connecting happens in the browser and can take minutes, so, as with
-  the built-in chat's sign-in, the call returns at once and progress arrives as `IPC.appsState`
-  broadcasts. No token ever reaches the page.
-- `z.string().min(1).max(200)`: an app's ID from the list.
-- `if (opened) ctx.controller.collapse()`: the app is opening in the browser, which comes to the
-  front, so the panel closes. If there was no link, the panel stays and shows a toast.
-- `shell.openExternal(portalUrl)`: "Open the JumpCloud portal" opens the portal's address from
-  `tenant.json` (never one sent by the page), then closes the panel.
-
-**Jira** (`registerAtlassian()`)
-
-- `() => void atlassian.signIn()`: as the comment says, connecting happens in the browser, so the
-  call returns at once and progress arrives as `IPC.atlassianState` broadcasts. Retry works the
-  same way. No token ever reaches the page.
-- `z.boolean()`: `feed`'s `refresh`; the preload always sends `true` or `false`.
-- `z.string().min(1).max(200).optional()`: marking one notification as seen, by its id (such as
-  `assigned:ISD-12:10234`), when it's opened, or all of them without one, when the Jira page closes.
-- `IssueKey.optional()`: marking one request's news as seen, or all of them without a key.
-- `z.string().max(200)`, `z.string().max(2000)`: a search, and the words to look for articles
-  about, each capped.
-- `z.object({ key: IssueKey, transitionId: z.string().regex(/^\d{1,10}$/) })`: a move: the issue
-  and the transition's ID, which is a number. The comment's body must have something in it and be
-  at most 10,000 characters; the time spent must pass `TimeSpent`.
-- `handle(IPC.atlassianAsk, ...)`: **Ask Claude** on an issue.
-  `z.enum(['summarise', 'reply', 'next-steps'])` accepts only the three buttons' requests.
-- `atlassian.prompt(key, prompt, MAX_PROMPT_LENGTH)`: builds the question with the issue in it,
-  kept within Claude Desktop's limit for a question in a link (`MAX_PROMPT_LENGTH`, from
-  `claudeDesktop.ts`). If the issue can't be read, its message goes back to the page.
-- `ctx.claudeDesktop.ask(built.prompt, [])`: with Claude Desktop, the question is handed over like
-  one typed in the text box, with no screenshots. A failure becomes a message from `ASK_PROBLEMS`;
-  on success the panel closes, as Claude Desktop comes to the front (`inChat: false`).
-- `ctx.builtIn.chat.send(built.prompt, [], [])`: with the built-in chat, the question is sent in
-  the panel's conversation, and `inChat: true` tells the page to show the chat. If Claude is still
-  answering, or nobody is signed in, the page is told so.
-
-**The service desk** (`registerServiceDesk()`)
-
-- `IPC.serviceDeskPcDetails`: what **Include PC details** adds, for the form to show.
-- `handle(IPC.serviceDeskRaise, z.object({ ... }), ...)`: the form's fields: a request type's ID
-  (a number), a summary of at most 255 characters (Jira's limit), details no longer than the draft
-  can be, and whether to include the PC's details.
-- `desk.raise(request, ctx.notes.get().attachments)`: as the comment says, the screenshots are the
-  ones attached to the text box, taken from the main process's own copy of the draft.
-- `if (result.ok) ctx.controller.collapse()`: the portal's form is opening in the browser, which
-  comes to the front, so the panel closes. The draft is kept, unlike after asking Claude: the
-  request isn't sent until the user sends it on the portal.
-- `shell.openExternal(myRequestsUrl)`: "All your requests on the portal", then the panel closes.
+- `registerClaudeDesktop(ctx.claudeDesktop)`: always, since every question goes to Claude Desktop.
+- `if (ctx.updater) registerUpdates(ctx.updater)`: only with `updates`. If a page called one of its
+  channels anyway, Electron would reject its promise, because nothing is registered for it.
+- `function registerUpdates(...)`, `function registerClaudeDesktop(...)`: declared inside
+  `registerIpc()`, so they can use `handle()` and `ctx`. They're called above the lines that
+  declare them, which works because JavaScript sets up a block's `function` declarations before
+  running it (this is called _hoisting_).
 
 **Check for updates** (`registerUpdates()`)
 
@@ -2533,42 +1923,35 @@ Check for updates have inner functions of their own too.
   was already under way, how that one is going). Progress arrives as `IPC.updateState`
   broadcasts.
 
-**Sign-in** (`registerBuiltInChat()`)
+**Claude Desktop** (`registerClaudeDesktop()`)
 
-- `({ auth, chat }: BuiltInChat)`: the parameter is unpacked straight away into its two
-  services, so the handlers below can say `auth` and `chat`.
-- `() => void auth.signIn()`: signing in happens in the browser and can take minutes. `void`
-  discards the promise, so the page's call returns at once; progress arrives as `IPC.authStatus`
-  broadcasts. Retry works the same way.
-- `auth.cancelSignIn()`: stops waiting for the browser (it closes the local listener).
-- No handler returns a token: the pages only ever see the status and the user's name.
-
-**Chat** (`registerBuiltInChat()`)
-
-- `handle(IPC.chatSend, ...)`: sends the text plus the screenshots attached to the draft.
-- `if (chat.busy) return { ok: false, reason: 'busy' }`: checked first so the screenshots
-  aren't processed for nothing while a reply is still streaming.
-- `ctx.screenshots.forClaude(attachment.path)`: shrinks each attached screenshot and encodes it as
-  JPEG for Claude. If any file has gone missing, nothing is sent and the panel shows a toast.
-- `chat.send(text, images, draft.attachments)`: starts the reply and returns straight away
-  (it streams in through `IPC.chatMessage`). Anything but `'sent'` (`busy`, `empty`,
-  `signed-out`) is passed back as the reason.
-- `{ ok: true, notes: ctx.notes.clear() }`: on success the draft is emptied, and the empty draft
-  is returned so the text box clears.
-- `IPC.chatStop`, `IPC.chatRetry`, `IPC.chatNew`: Stop, Retry and New conversation, passed
-  straight to `ChatSession`.
+- `IPC.claudeDesktopInstalled`: whether Claude Desktop is installed, which the panel asks each
+  time it opens. When it isn't, the panel says so and offers its download page.
+- `handle(IPC.claudeDesktopAsk, ...)`: as the comment says, hands the draft to Claude Desktop (see
+  [`ClaudeDesktop.ask()`](8-claude-desktop.md)): the text from the box plus the screenshots
+  attached to the draft. The length cap is the draft's own; `ask()` applies Claude Desktop's
+  lower limit itself and answers `too-long`.
+- `if (!result.ok) return result`: a failure (`empty`, `too-long`, `not-installed`,
+  `missing-screenshot` or `failed`) goes straight back to the panel, which shows a toast. The
+  draft is kept.
+- `ctx.controller.collapse()`: on success Claude Desktop comes to the front with the question, so
+  the panel closes to get out of its way. `ask()` returns as soon as Claude is opening, so this
+  happens straight away; sending the question in Claude carries on in the background.
+- `{ ...result, notes: ctx.notes.clear() }`: the outcome (including how many screenshots were
+  copied) plus the emptied draft, so the text box clears.
 
 ## `src/main/actions.ts`: the action icons' commands
 
 The action icons above the bubble come from a registry in `src/shared/actions.ts`. Each action
 is either a `popover` (opens UI inside the panel, handled entirely by the page) or a `command`
-(runs in the main process). This file has the main-process side of the commands.
+(runs in the main process). This file has the main-process side of the three commands:
+Screenshot, Screen saver and Close.
 
 ### `ActionHandlers` and `createActionHandlers()`
 
 <!-- code: apps/desktop/src/main/actions.ts#ActionHandlers,createActionHandlers -->
 
-[`src/main/actions.ts`, lines 6–51](../../apps/desktop/src/main/actions.ts#L6-L51)
+[`src/main/actions.ts`, lines 6–37](../../apps/desktop/src/main/actions.ts#L6-L37)
 
 ```ts
 export type ActionHandlers = Record<CommandActionId, () => Promise<ActionResult>>
@@ -2579,23 +1962,9 @@ export function createActionHandlers(deps: {
   screenshots: ScreenshotService
   /** Starts the screen saver (main/screenSaver.ts). */
   startScreenSaver: () => void
-  /** Opens the company's IT service desk in the browser, or null if the tenant has none. */
-  openServiceDesk: (() => Promise<void>) | null
   quit: () => void
 }): ActionHandlers {
   return {
-    async servicedesk() {
-      if (!deps.openServiceDesk) return { ok: false, message: 'No service desk is set up' }
-      try {
-        await deps.openServiceDesk()
-      } catch (error) {
-        console.error('Opening the service desk failed', error)
-        return { ok: false, message: "Couldn't open the service desk" }
-      }
-      // The browser is coming to the front; get out of its way.
-      deps.controller.collapse()
-      return { ok: true }
-    },
     async screenshot() {
       try {
         await deps.controller.whileHidden(() => deps.screenshots.capture())
@@ -2627,23 +1996,15 @@ export function createActionHandlers(deps: {
 
 - `Record<CommandActionId, () => Promise<ActionResult>>`: `Record<K, V>` is a TypeScript type for
   an object with a `V` under every key in `K`. `CommandActionId` is the list of command actions
-  (`'servicedesk' | 'screenshot' | 'screensaver' | 'close'`), so if a new command is added to the
-  registry, this file won't compile until it has a handler.
+  (`'screenshot' | 'screensaver' | 'close'`), so if a new command is added to the registry, this
+  file won't compile until it has a handler.
 - `startScreenSaver: () => void`: as its comment says, starts the screen saver
   (`ScreenSaver.start()` in `src/main/screenSaver.ts`), passed in so this file needn't know how.
-- `openServiceDesk: (() => Promise<void>) | null`: a function that opens the service desk, or
-  `null` when the tenant has none. The brackets around the function type are needed so that
-  `| null` applies to the whole of it.
-- `async servicedesk()`: the IT service desk icon (a headset). The tenant check means it's only
-  shown when there's a service desk, but the type allows `null`, so that case gets a message too.
-  Otherwise the page opens in the browser, and `deps.controller.collapse()` closes the panel to
-  get out of the browser's way. A failure to open becomes a toast; the details go to the
-  terminal.
 - `deps.controller.whileHidden(() => deps.screenshots.capture())`: hides both windows, waits for
-  Windows to repaint the area under them, takes the screenshot, then brings the panel back. This
-  way the app isn't in its own screenshot.
+  the system to repaint the area under them, takes the screenshot, then brings the panel back.
+  This way the app isn't in its own screenshot.
 - `catch (error)`: any failure (including `whileHidden()` refusing because the panel isn't open)
-  becomes a friendly message; the details go to the log.
+  becomes a friendly message; the details go to the terminal.
 - `async screensaver()`: the screen saver icon (a sunset). `deps.controller.collapse()` closes the
   panel first, then `deps.startScreenSaver()` covers the screens; she vanishes as they whiten (the
   screen saver's `onStart`, `BubbleController.sleep()`). It returns at once with nothing to say,
@@ -2656,15 +2017,300 @@ export function createActionHandlers(deps: {
 - `deps.quit`: `app.quit()`, which goes through the `before-quit` handler in `index.ts`, so the
   draft is saved first.
 
+## `src/main/platform.ts`: Windows and macOS
+
+As the comment at the top says, the main process's side of what differs between Windows and
+macOS: which system this is, what works on it, and the few Electron calls that are made
+differently. Everything else in the main process is the same on both. What works where is listed
+in `src/shared/platform.ts` (`OS_FEATURES`), which the pages read too, so the panel and the main
+process always agree. Keeping every difference here means the rest of the code asks
+`FEATURES.updates` or calls `installUpdate()` instead of checking the system itself.
+
+### `OS` and `FEATURES`
+
+<!-- code: apps/desktop/src/main/platform.ts#OS,FEATURES -->
+
+[`src/main/platform.ts`, lines 11–19](../../apps/desktop/src/main/platform.ts#L11-L19)
+
+```ts
+// The main process's side of what differs between Windows and macOS: the OS this is, what works on
+// it (shared/platform.ts), and the few Electron calls that are made differently. Everything else in
+// the main process is the same on both.
+
+/** The OS the app is running on. */
+export const OS: OsName = osOf(process.platform)
+
+/** What works on it, and what things are called there. */
+export const FEATURES: OsFeatures = OS_FEATURES[OS]
+```
+
+<!-- /code -->
+
+- `osOf(process.platform)`: Node's name for the system, turned into `'windows'` or `'mac'`. macOS
+  is `darwin`; anything else is taken as Windows.
+- `OS_FEATURES[OS]`: what works on this system and what things are called there: Settings' name
+  for starting at sign-in ("Start with Windows" or "Open at login"), the paste keys, whether she
+  can look at the system's shell (her taskbar tricks, peeks and hiding in full-screen apps, Windows
+  only for now), whether the app can press send in Claude Desktop (Windows only), and whether
+  Check for updates can install an update (both).
+
+### `APP_ID` and `PRODUCT_NAME`
+
+<!-- code: apps/desktop/src/main/platform.ts#APP_ID,PRODUCT_NAME -->
+
+[`src/main/platform.ts`, lines 21–31](../../apps/desktop/src/main/platform.ts#L21-L31)
+
+```ts
+/**
+ * The app's ID: Windows knows the install by it (and shows it on notifications). The same as
+ * electron-builder.cjs's `appId`.
+ */
+const APP_ID = 'com.desktopwizard.app'
+
+/**
+ * The installer's product name (electron-builder.cjs): its data folder, its .exe and its uninstaller
+ * are named after it.
+ */
+export const PRODUCT_NAME = 'Desktop Wizard'
+```
+
+<!-- /code -->
+
+Two names that must match `electron-builder.cjs`, as the comments say.
+
+- `APP_ID`: `com.desktopwizard.app`, the `appId` the installer is built with. Windows knows the
+  install by it and labels the app's notifications with it, so a mismatch would show notifications
+  under the wrong name. Only `setUpApp()` uses it, so it isn't exported.
+- `PRODUCT_NAME`: `Desktop Wizard`, the installer's product name. The data folder, the `.exe` and
+  the uninstaller are named after it, so the module-level code in `index.ts` uses it for the
+  userData folder and the uninstaller is looked for by it.
+
+### `setUpApp()`
+
+<!-- code: apps/desktop/src/main/platform.ts#setUpApp -->
+
+[`src/main/platform.ts`, lines 33–42](../../apps/desktop/src/main/platform.ts#L33-L42)
+
+```ts
+/**
+ * Sets the app up for its OS before any window opens. On Windows, its ID (for notifications and
+ * the taskbar). On a Mac, no Dock icon or ⌘Tab entry: she lives on the screen, as she does on
+ * Windows, where her windows are kept off the taskbar (the Mac build also says so in its
+ * Info.plist, LSUIElement, so it never shows even as it starts).
+ */
+export function setUpApp(): void {
+  if (OS === 'windows') app.setAppUserModelId(APP_ID)
+  else app.dock?.hide()
+}
+```
+
+<!-- /code -->
+
+Called at the top of `start()`, before any window opens. As the comment says:
+
+- On Windows, `app.setAppUserModelId(APP_ID)` gives the running app its ID, for notifications and
+  the taskbar.
+- On a Mac, `app.dock?.hide()` removes the Dock icon and the ⌘Tab entry: she lives on the screen,
+  as she does on Windows, where her windows are kept off the taskbar. `?.` because `app.dock` only
+  exists on a Mac. The Mac build also says so in its `Info.plist` (`LSUIElement`), so the icon
+  never shows even while the app starts.
+
+### `overlayOptions()` and `afterOverlayCreated()`
+
+<!-- code: apps/desktop/src/main/platform.ts#overlayOptions,afterOverlayCreated -->
+
+[`src/main/platform.ts`, lines 44–61](../../apps/desktop/src/main/platform.ts#L44-L61)
+
+```ts
+/**
+ * The window options that make an overlay window (her, the panel, the effects) a tool window on
+ * this OS. On Windows, a toolbar window: kept off the taskbar and Alt+Tab. On a Mac, an ordinary
+ * window, which afterOverlayCreated() then puts on every Space.
+ */
+export function overlayOptions(): Partial<BrowserWindowConstructorOptions> {
+  return OS === 'windows' ? { type: 'toolbar' } : {}
+}
+
+/**
+ * Once an overlay window is made: on a Mac, it's shown on every Space (desktop) and over
+ * full-screen apps, as an always-on-top window is on Windows, and left out of Mission Control.
+ */
+export function afterOverlayCreated(win: BrowserWindow): void {
+  if (OS !== 'mac') return
+  win.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true })
+  win.setHiddenInMissionControl(true)
+}
+```
+
+<!-- /code -->
+
+What makes her windows (her, the panel, the effects) float over everything without showing up as
+windows of their own.
+
+- `overlayOptions()`: extra options for `new BrowserWindow(...)`. On Windows, `type: 'toolbar'`
+  makes a tool window, which Windows keeps off the taskbar and Alt+Tab. On a Mac, nothing extra.
+- `afterOverlayCreated(win)`: on a Mac, once the window is made,
+  `setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true })` shows it on every Space
+  (desktop) and over full-screen apps, as an always-on-top window is on Windows, and
+  `setHiddenInMissionControl(true)` leaves it out of Mission Control. On Windows it does nothing.
+
+### `UPDATE_FILE` and `UPDATE_KIND`
+
+<!-- code: apps/desktop/src/main/platform.ts#UPDATE_FILE,UPDATE_KIND -->
+
+[`src/main/platform.ts`, lines 63–65](../../apps/desktop/src/main/platform.ts#L63-L65)
+
+```ts
+/** Which of a release's files is this OS's update, and what kind of file it is when downloaded. */
+export const UPDATE_FILE = OS === 'mac' ? MAC_UPDATE : WINDOWS_UPDATE
+
+export const UPDATE_KIND = OS === 'mac' ? /\.zip$/i : /\.exe$/i
+```
+
+<!-- /code -->
+
+As the comment says, which of a release's files is this system's update, and what kind of file it
+must be once downloaded: the installer (`.exe`) on Windows, a zip of the app on a Mac. `start()`
+gives the first to `Updater` and the second to `saveDownload()` (see
+[`src/main/updates.ts`](#srcmainupdatests-checking-for-updates)).
+
+### `macBundle` and `runDetached`
+
+<!-- code: apps/desktop/src/main/platform.ts#macBundle,runDetached -->
+
+[`src/main/platform.ts`, lines 67–72](../../apps/desktop/src/main/platform.ts#L67-L72)
+
+```ts
+/** The .app a Mac copy runs from, if it can be replaced or moved to the Bin (see appBundleOf). */
+const macBundle = () => appBundleOf(app.getPath('exe'))
+
+/** Starts a command on its own, so it carries on once this app has quit. */
+const runDetached = (command: string, args: string[]) =>
+  spawn(command, args, { detached: true, stdio: 'ignore' }).unref()
+```
+
+<!-- /code -->
+
+- `macBundle()`: the `.app` a Mac copy runs from, worked out from the running program's path by
+  `appBundleOf()` in `macUpdate.ts`. It's `null` if the copy isn't one that can be replaced or
+  moved to the Bin, such as one run straight from its disk image.
+- `runDetached(command, args)`: starts a program on its own. `detached: true` lets it outlive this
+  app, `stdio: 'ignore'` gives it no connection to this app's output, and `.unref()` means this app
+  doesn't wait for it before quitting. Both the Windows installer and the uninstaller need that,
+  since they can only do their work once the app has gone.
+
+### `installUpdate()`
+
+<!-- code: apps/desktop/src/main/platform.ts#installUpdate -->
+
+[`src/main/platform.ts`, lines 74–95](../../apps/desktop/src/main/platform.ts#L74-L95)
+
+```ts
+/**
+ * Installs a downloaded update, already checked against the release key, which carries on once
+ * this app quits. On Windows the installer replaces the app and starts it again; on a Mac the
+ * zip's app takes the old one's place, and is opened (macUpdate.ts).
+ */
+export function installUpdate(path: string): void {
+  if (OS === 'windows') return runDetached(path, INSTALLER_ARGS)
+  installMacUpdate(path, {
+    bundle: macBundle(),
+    pid: process.pid,
+    staging: join(app.getPath('temp'), 'Desktop Wizard update'),
+    writable: (folder) => {
+      try {
+        accessSync(folder, constants.W_OK)
+        return true
+      } catch {
+        return false
+      }
+    },
+    runDetached,
+  })
+}
+```
+
+<!-- /code -->
+
+Installs a downloaded update that `Updater` has already checked against the release key, as the
+comment says. `start()` gives it to `Updater` as `install`, in an installed copy only. It carries
+on once the app quits, which `Updater` makes it do next.
+
+- On Windows, `runDetached(path, INSTALLER_ARGS)`: the installer, told it's an update (see
+  [`INSTALLER_ARGS`](#installer_args)). It waits for the app to close, replaces it and starts it
+  again.
+- On a Mac, `installMacUpdate(path, {...})` (in `macUpdate.ts`) starts a small shell script on its
+  own that unpacks the zip into `staging`, waits for this process (`pid`) to end, puts the new app
+  in place of the old one and opens it. `writable` checks the app's folder can be written to
+  first: if it can't, or `bundle` is `null`, it throws without changing anything, and `Updater`
+  reports that it couldn't start the installer instead of quitting.
+
+### `uninstallApp()`
+
+<!-- code: apps/desktop/src/main/platform.ts#uninstallApp -->
+
+[`src/main/platform.ts`, lines 97–128](../../apps/desktop/src/main/platform.ts#L97-L128)
+
+```ts
+/**
+ * Settings → Uninstall: on Windows, the uninstaller (next to the .exe); on a Mac, the app to the
+ * Bin, as dragging it there does. Either way she stops starting at login, and her data is kept.
+ */
+export function uninstallApp(
+  productName: string,
+  exists: (path: string) => boolean,
+  quit: () => void,
+  onError: (error: unknown) => void,
+): UninstallResult | Promise<UninstallResult> {
+  const stopStartingAtLogin = () => app.setLoginItemSettings({ openAtLogin: false })
+  if (OS === 'mac') {
+    return uninstallMac({
+      isPackaged: app.isPackaged,
+      bundle: macBundle(),
+      stopStartingAtLogin,
+      trash: (path) => shell.trashItem(path),
+      quit,
+      onError,
+    })
+  }
+  return uninstall({
+    isPackaged: app.isPackaged,
+    exePath: app.getPath('exe'),
+    productName,
+    exists,
+    stopStartingWithWindows: stopStartingAtLogin,
+    runDetached: (path) => runDetached(path, []),
+    quit,
+    onError,
+  })
+}
+```
+
+<!-- /code -->
+
+Settings → Uninstall, as the comment says, done each system's way. Either way the app stops
+starting at sign-in and the user's data is kept.
+
+- `stopStartingAtLogin`: `app.setLoginItemSettings({ openAtLogin: false })`, so the system isn't
+  left trying to start an app that no longer exists.
+- On a Mac, [`uninstallMac()`](#srcmainuninstallts-uninstalling) moves the app to the Bin
+  (`shell.trashItem`), as dragging it there does, and quits. The user can still put it back.
+- On Windows, [`uninstall()`](#uninstall) starts the uninstaller next to the `.exe` and quits.
+- `productName`, `exists`, `quit` and `onError` come from `start()`, which passes this function's
+  result straight back to the Settings menu.
+
 ## `src/main/uninstall.ts`: uninstalling
 
-Settings → **Uninstall Desktop Wizard** removes the app from the PC without a trip to Windows
-Settings. The installer (electron-builder's NSIS installer, see `electron-builder.cjs`) puts an
-uninstaller next to the app's `.exe`; this file finds it, starts it, and quits so it can delete
-the app's files. Everything that touches Windows is passed in, so `tests/uninstall.test.ts`
-checks it with fakes. `start()` in `index.ts` wires it up (see
+Settings → **Uninstall Desktop Wizard** removes the app without a trip to the system's own
+settings. On Windows, the installer (electron-builder's NSIS installer, see
+`electron-builder.cjs`) puts an uninstaller next to the app's `.exe`; `uninstall()` finds it,
+starts it, and quits so it can delete the app's files. On a Mac, `uninstallMac()` moves the app to
+the Bin and quits. Everything that touches the system is passed in, so `tests/uninstall.test.ts`
+(Windows) and `tests/mac.test.ts` check them with fakes. [`uninstallApp()`](#uninstallapp) in
+`platform.ts` picks one and fills in what it needs, `start()` in `index.ts` wires it up (see
 [IPC, the tray and display changes](#ipc-the-tray-and-display-changes)), and the settings menu
-calls it through `IPC.appUninstall`.
+calls it through `IPC.appUninstall`. Below are the Windows parts; `uninstallMac()` follows the
+same steps, with the Bin in place of the uninstaller.
 
 ### `UninstallDeps` and `uninstallerPath()`
 
@@ -2754,26 +2400,30 @@ uninstalling from Windows Settings.
 ## `src/main/updates.ts`: checking for updates
 
 Settings → **Check for updates** keeps the app up to date without a trip to an installer. New
-versions are published as _releases_ of the tenant's GitHub repository (`updates.repo`): each one is
-tagged with its version, such as `v2.0.1`, and has the installer (`Desktop Wizard-Setup-2.0.1.exe`)
-attached. One click does the whole job: ask GitHub's API for the repository's releases and take
-the highest version (see `newestRelease()`); if it's newer than this copy (`app.getVersion()`), download its installer, check it's exactly the file GitHub has (its
-size and SHA-256) and that it's signed with the _release key_, and run it as an update. The
+versions are published as _releases_ of the tenant's GitHub repository (`updates.repo`): each one
+is tagged with its version, such as `v2.0.1`, and has the installer
+(`Desktop Wizard-Setup-2.0.1.exe`) attached. One click does the whole job: ask GitHub's API for
+the repository's releases and take the highest version (see `newestRelease()`); if it's newer than
+this copy (`app.getVersion()`), download its installer, check it's exactly the file GitHub has
+(its size and SHA-256) and that it's signed with the _release key_, and run it as an update. The
 installer waits for the app to quit, replaces it silently and starts the new version; the app says
-so in a Windows notification and quits. GitHub answers without a sign-in, so there's no secret in
-the app.
+so in a notification and quits. On a Mac the release's zip is downloaded instead, and takes the
+old app's place (see [`installUpdate()`](#installupdate)). GitHub answers without a sign-in, so
+there's no secret in the app. Only a tenant with `updates` has any of this; the `desktop-wizard`
+tenant has none.
 
 The signature is what makes an update trustworthy beyond GitHub itself. Each release carries
-`<installer>.sig`, made by [`scripts/release-signing.mjs`](#scriptsrelease-signingmjs-signing-a-release)
-with the private half of the release key, which never goes on GitHub. Every copy has the public
-half (`updates.publicKey` in `tenant.json`) and refuses an installer it doesn't match. So someone
-who gets into the GitHub account can publish a release, but no copy will install it.
+`<installer>.sig`, made by
+[`scripts/release-signing.mjs`](#scriptsrelease-signingmjs-signing-a-release) with the private
+half of the release key, which never goes on GitHub. Every copy has the public half
+(`updates.publicKey` in `tenant.json`) and refuses an installer it doesn't match. So someone who
+gets into the GitHub account can publish a release, but no copy will install it.
 
 Everything outside (the network, the disk, starting the installer, the notification, quitting) is
 passed in, so `tests/updates.test.ts` runs it against a fake GitHub. `start()` in `index.ts`
 creates it when the tenant has `updates` (see
-[The network, and checking for updates](#the-network-and-checking-for-updates)), and the settings
-menu calls it through `IPC.updatesCheck`.
+[The network, checking for updates and the browser](#the-network-checking-for-updates-and-the-browser)),
+and the settings menu calls it through `IPC.updatesCheck`.
 
 ### `INSTALLER_ARGS`
 
@@ -2924,9 +2574,10 @@ export function releaseOf(
 <!-- /code -->
 
 `Release` is a release worth installing: its version (`1.0.1`), its installer's name, address,
-size and SHA-256, and where its signature is. `Item` and `isObject` are the same helpers as in
-`portalData.ts`. `ownDownloads()` copes with a renamed repository, and `releaseOf()` reads GitHub's
-answer for a repository's latest release, as the comment says.
+size and SHA-256, and where its signature is. `Item` is any JSON object, and `isObject` checks a
+value is one (not `null` or an array) before its fields are read. `ownDownloads()` copes with a
+renamed repository, and `releaseOf()` reads GitHub's answer for a repository's latest release, as
+the comment says.
 
 `ownDownloads(htmlUrl, downloads)`: as its comment says, where a renamed or moved repository's
 release files are now. The repository was renamed from `Camby10101/Desktop-Assist` to
@@ -3538,8 +3189,8 @@ class Unsigned extends Error {}
 
 Three kinds of error, as their comments say, so `fail()` can tell them apart (`instanceof`) and
 say something useful: GitHub turned the request away, the download isn't the release's file, or
-it isn't signed with the release key. Like `ToolError` in `McpAccount.ts`, each is a plain `Error`
-under a class name of its own.
+it isn't signed with the release key. Each is a plain `Error` under a class name of its own, with
+nothing added.
 
 ## `scripts/release-signing.mjs`: signing a release
 
@@ -3622,7 +3273,7 @@ PKCS #8 form (`flag: 'wx'` fails rather than overwrite a file). It prints the pu
 
 ```js
 function signRelease() {
-  const tenantName = process.env.TENANT ?? 'morse-micro'
+  const tenantName = process.env.TENANT ?? 'desktop-wizard'
   const tenant = JSON.parse(readFileSync(join(ROOT, 'tenants', tenantName, 'tenant.json'), 'utf8'))
   if (!tenant.updates) {
     console.log(`${tenantName} doesn't update from GitHub: nothing to sign.`)
@@ -3690,230 +3341,67 @@ file (not shown) runs `key` or `sign` only when the script is run directly, so t
 
 ## `src/main/tenant.ts`: the tenant config
 
-A _tenant_ is one company's branding and settings, from `tenants/<id>/tenant.json`. This file
-defines the shape of that file as zod schemas, plus two small helpers. `start()` in `index.ts`
-checks the bundled config with `TenantSchema.parse()`, and `tests/tenants.test.ts` checks every
-tenant folder the same way, so a mistake is caught by the tests before it reaches a build.
+A _tenant_ is one edition's branding and settings, from `tenants/<id>/tenant.json`. This file
+defines the shape of that file as zod schemas, plus a small helper. `start()` in `index.ts` checks
+the bundled config with `TenantSchema.parse()`, and `tests/tenants.test.ts` checks every tenant
+folder the same way, so a mistake is caught by the tests before it reaches a build.
 
-Besides the branding, a tenant chooses where questions go (`chatApp`): to the Claude Desktop app, or
-to the chat built into the panel. Only the built-in chat needs the sign-in settings (`signIn`) and
-the Claude access settings (`claudeAccess`). A tenant with the IT service desk icon needs the
-service desk's address (`serviceDesk`), and its request types to raise requests from the panel
-(`serviceDesk.requests`). A tenant with the Apps list (as its start page, or behind the Apps icon)
-also needs its app portal's settings (`portal`), and one with the Jira icon its Atlassian site
-(`atlassian`). A tenant whose releases are published on GitHub names the repository (`updates`), so
-Settings can offer Check for updates.
+Besides the branding (the name, the accent colour, the icons above the bubble and the page the
+panel opens on), a tenant can have two blocks of settings. `google` is the app's OAuth client in
+Google Cloud, which signing in with Google needs, and with it the Mail icon (see
+[`../GOOGLE_SETUP.md`](../GOOGLE_SETUP.md)). `updates` names a GitHub repository whose releases
+carry the installer, so Settings can offer Check for updates. The `desktop-wizard` tenant has a
+`google` block, with the client ID left blank until one is made, and no `updates`.
 
-None of the values here are secret. The client ID and the Claude IDs identify the app; on their
-own they don't grant access to anything.
+None of the values here are secret. The client ID identifies the app to Google, and, as
+[`GoogleSchema`](#googleschema-and-googleconfig) explains, Google doesn't treat a desktop app's
+"client secret" as a secret either.
 
-### `SignInSchema`
+### `GoogleSchema` and `GoogleConfig`
 
-<!-- code: apps/desktop/src/main/tenant.ts#SignInSchema -->
+<!-- code: apps/desktop/src/main/tenant.ts#GoogleSchema,GoogleConfig -->
 
-[`src/main/tenant.ts`, lines 5–14](../../apps/desktop/src/main/tenant.ts#L5-L14)
+[`src/main/tenant.ts`, lines 5–20](../../apps/desktop/src/main/tenant.ts#L5-L20)
 
 ```ts
 /**
- * How users sign in: the company's OpenID Connect app (JumpCloud for Morse Micro). The client ID
- * isn't secret; it identifies the app to JumpCloud. Left empty until IT creates the app.
+ * Signing in with Google, for Mail: the app's OAuth client in Google Cloud (a "Desktop app"
+ * client; see docs/GOOGLE_SETUP.md). Left empty until one is made, and then nobody can sign in.
  */
-export const SignInSchema = z.object({
-  issuer: z.url(),
+export const GoogleSchema = z.object({
+  /** Identifies the app to Google ("….apps.googleusercontent.com"). Not secret. */
   clientId: z.string(),
-  /** The browser comes back to http://127.0.0.1:<port>/callback after sign-in. */
-  redirectPort: z.number().int().min(1024).max(65535),
+  /**
+   * Google gives a Desktop app client a "secret" too, and asks for it when a sign-in is finished.
+   * An app that's installed on people's PCs can't keep a secret, and Google doesn't treat this one
+   * as one: PKCE is what protects the sign-in. Sent when set.
+   */
+  clientSecret: z.string().optional(),
 })
+
+export type GoogleConfig = z.infer<typeof GoogleSchema>
 ```
 
 <!-- /code -->
 
-How the built-in chat signs users in with JumpCloud (see [JumpCloud sign-in](3-sign-in.md)).
+As the comment says, how the app signs in with Google, for Mail (see
+[Google sign-in and Mail](3-google.md)): the app's OAuth client, made in Google Cloud as a
+"Desktop app" client.
 
-- `issuer: z.url()`: the identity provider's address. The OIDC library reads the provider's
-  endpoints from it.
-- `clientId: z.string()`: allowed to be empty, so a tenant can ship before IT has created the
-  JumpCloud app; [`missingSettings()`](#missingsettings) reports it instead.
-- `redirectPort`: the port of the local web server the browser returns to after sign-in. It must
-  match the redirect address registered in JumpCloud. Ports below 1024 are reserved for system
-  services, hence the minimum.
-
-### `ClaudeAccessSchema`
-
-<!-- code: apps/desktop/src/main/tenant.ts#ClaudeAccessSchema -->
-
-[`src/main/tenant.ts`, lines 16–27](../../apps/desktop/src/main/tenant.ts#L16-L27)
-
-```ts
-/**
- * How a signed-in user reaches Claude: Anthropic Workload Identity Federation swaps the user's
- * JumpCloud ID token for a short-lived Claude API token, acting as a service account. None of
- * these IDs are secret. Left empty until set up in the Claude Console.
- */
-export const ClaudeAccessSchema = z.object({
-  organizationId: z.string(),
-  federationRuleId: z.string(),
-  serviceAccountId: z.string(),
-  /** Only needed when the federation rule covers more than one workspace. */
-  workspaceId: z.string().optional(),
-})
-```
-
-<!-- /code -->
-
-How a signed-in user reaches Claude in the built-in chat. There's no API key: Anthropic's
-_Workload Identity Federation_ accepts the user's JumpCloud ID token and returns a short-lived
-Claude token for the company's service account, if the federation rule set up in the Claude
-Console allows it (see [Talking to Claude](4-claude.md) and `docs/JUMPCLOUD_SETUP.md`). These are
-the IDs that exchange needs. `organizationId` must be the Claude Console organization's ID: the
-claude.ai organization has a different one, and using it makes Anthropic refuse every sign-in.
-
-### `PortalSchema` and `PortalConfig`
-
-<!-- code: apps/desktop/src/main/tenant.ts#PortalSchema,PortalConfig -->
-
-[`src/main/tenant.ts`, lines 29–45](../../apps/desktop/src/main/tenant.ts#L29-L45)
-
-```ts
-/**
- * The company's app portal, for the Apps list: JumpCloud's User Portal. `appsServer` is
- * JumpCloud's "MCP Server for Users", which lists the apps a signed-in user can see in the portal
- * and gives each one's sign-in link; each user connects to it once, in the browser (no secret in
- * the app). An admin turns it on in the JumpCloud Admin Portal (Settings → JumpCloud AI).
- */
-export const PortalSchema = z.object({
-  /** Shown to users: "Sign in with JumpCloud", "Open the JumpCloud portal". */
-  name: z.string().min(1),
-  /** The User Portal itself, opened by "Open the … portal". */
-  url: z.url({ protocol: /^https$/ }),
-  appsServer: z.url({ protocol: /^https?$/ }),
-  /** The browser comes back to http://127.0.0.1:<port>/callback after connecting. */
-  redirectPort: z.number().int().min(1024).max(65535),
-})
-
-export type PortalConfig = z.infer<typeof PortalSchema>
-```
-
-<!-- /code -->
-
-The company's app portal, for the Apps list (see [Your apps](10-apps.md)). For Morse Micro it's
-JumpCloud's User Portal, and the list comes from JumpCloud's "MCP Server for Users", which an
-admin has to turn on (the comment says where).
-
-- `name`: shown to users, in "Sign in with JumpCloud" and "Open the JumpCloud portal".
-- `url: z.url({ protocol: /^https$/ })`: the User Portal itself. Only `https` addresses are
-  accepted.
-- `appsServer`: the MCP server's address (`https://usermcp.jumpcloud.com/v1`). `http` is allowed
-  too, for a test server in a dev run.
-- `redirectPort`: the port of the local web server the browser returns to after connecting, like
-  `SignInSchema`'s. It's a different port (47622, against the sign-in's 47621), so the two can
-  never get in each other's way.
-- `PortalConfig`: the type derived from the schema.
-
-### `ServiceDeskSchema` and `ServiceDeskConfig`
-
-<!-- code: apps/desktop/src/main/tenant.ts#ServiceDeskSchema,ServiceDeskConfig -->
-
-[`src/main/tenant.ts`, lines 47–72](../../apps/desktop/src/main/tenant.ts#L47-L72)
-
-```ts
-/**
- * The company's IT service desk, opened by the `servicedesk` icon. With `requests`, the icon opens
- * a page for raising requests (filled in on the panel, finished on the help centre portal) and, with
- * `atlassian` too, for following the user's own requests.
- */
-export const ServiceDeskSchema = z.object({
-  /** The help centre (all portals). */
-  url: z.url({ protocol: /^https$/ }),
-  requests: z
-    .object({
-      /** The IT portal's number, from its address: …/servicedesk/customer/portal/<id>. */
-      portalId: z.string().regex(/^\d+$/),
-      /** The Jira project behind the portal, for My requests. */
-      projectKey: z.string().regex(/^[A-Z][A-Z0-9_]+$/),
-      /**
-       * The request types offered, the first one for "Report a problem". Each ID is the number at
-       * the end of the type's form address: …/portal/<portalId>/create/<id>.
-       */
-      requestTypes: z
-        .array(z.object({ id: z.string().regex(/^\d+$/), name: z.string().min(1) }))
-        .min(1),
-    })
-    .optional(),
-})
-
-export type ServiceDeskConfig = z.infer<typeof ServiceDeskSchema>
-```
-
-<!-- /code -->
-
-The company's IT service desk, opened by the `servicedesk` icon: its address, `https` only. For
-Morse Micro it's the Atlassian help centre.
-
-- `requests`: optional. With it, the icon opens the service desk page in the panel instead, to
-  raise requests there and see the user's own (see [Jira and the service desk](11-atlassian.md)).
-- `portalId: z.string().regex(/^\d+$/)`: the IT portal's number, as the comment says, from its
-  address. Digits only, since it goes into addresses.
-- `projectKey`: the Jira project the portal's requests are kept in (`ISD` at Morse Micro), for My
-  requests: a capital letter, then capitals, digits or `_`.
-- `requestTypes`: the kinds of request offered, as the comment says, each with the number from its
-  form's address and its name, in the order the form lists them. `.min(1)`: at least one.
-- `ServiceDeskConfig`: the TypeScript type, worked out from the schema.
-
-### `AtlassianFields`, `AtlassianSchema` and `AtlassianConfig`
-
-<!-- code: apps/desktop/src/main/tenant.ts#AtlassianFields,AtlassianSchema,AtlassianConfig -->
-
-[`src/main/tenant.ts`, lines 74–94](../../apps/desktop/src/main/tenant.ts#L74-L94)
-
-```ts
-/**
- * The company's Atlassian site, for the Jira page (notifications, search, issues) and My requests.
- * Each user connects once, in the browser, through Atlassian's Remote MCP server (no secret in the
- * app); at Morse Micro that sign-in goes through JumpCloud.
- */
-const AtlassianFields = z.object({
-  /** The site, e.g. https://morsemicro.atlassian.net. */
-  site: z.url({ protocol: /^https$/ }),
-  mcpServer: z.url({ protocol: /^https?$/ }),
-  /** The browser comes back to http://127.0.0.1:<port>/callback after connecting. */
-  redirectPort: z.number().int().min(1024).max(65535),
-  /** Confluence spaces (their keys) searched for how-to articles while raising an IT request. */
-  knowledgeSpaces: z.array(z.string().regex(/^[A-Za-z0-9~_]+$/)),
-})
-
-export const AtlassianSchema = AtlassianFields.extend({
-  mcpServer: AtlassianFields.shape.mcpServer.default('https://mcp.atlassian.com/v1/mcp'),
-  knowledgeSpaces: AtlassianFields.shape.knowledgeSpaces.default([]),
-})
-
-export type AtlassianConfig = z.infer<typeof AtlassianSchema>
-```
-
-<!-- /code -->
-
-The company's Atlassian site, for the Jira page and My requests. As the comment says, each user
-connects once in the browser, so there's no secret here.
-
-- `site`: the site's address, `https` only (`https://morsemicro.atlassian.net`).
-- `mcpServer`: Atlassian's Remote MCP server. `http` is allowed as well as `https`, so a dev run
-  can point it at a test server on the PC.
-- `redirectPort`: the port the browser comes back to after connecting (47623 for Morse Micro).
-  Ports below 1024 are reserved on many systems, hence `.min(1024)`.
-- `knowledgeSpaces`: as the comment says, the Confluence spaces searched for how-to articles while
-  raising a request (`INFRA` at Morse Micro), by their keys.
-- `AtlassianSchema = AtlassianFields.extend({ ... })`: the same fields, with defaults for two of
-  them: `.extend()` replaces those fields, and `AtlassianFields.shape.mcpServer` is the original
-  field's schema, to add `.default(...)` to. A `tenant.json` can leave out the MCP server
-  (Atlassian's own is used) and the knowledge spaces (none). The fields are defined separately so
-  the dev override can use them without the defaults (see `DevOverrideSchema`).
-- `AtlassianConfig`: the TypeScript type, with `mcpServer` and `knowledgeSpaces` always there.
+- `clientId: z.string()`: allowed to be empty, so a tenant can ship before the client has been
+  made. Until there is one, nobody can sign in: [`hasGoogle()`](#hasgoogle-and-brandingof) says
+  no, and the Mail page says signing in with Google isn't set up in this copy.
+- `clientSecret: z.string().optional()`: Google hands a Desktop app client a "secret" as well, and
+  asks for it when a sign-in is finished. As the comment explains, an app installed on people's
+  computers can't keep anything secret, and Google doesn't count on it: PKCE is what protects the
+  sign-in (see [Google sign-in and Mail](3-google.md)). It's sent only when it's set.
+- `GoogleConfig`: the TypeScript type, worked out from the schema.
 
 ### `UpdatesFields`, `UpdatesSchema` and `UpdatesConfig`
 
 <!-- code: apps/desktop/src/main/tenant.ts#UpdatesFields,UpdatesSchema,UpdatesConfig -->
 
-[`src/main/tenant.ts`, lines 96–119](../../apps/desktop/src/main/tenant.ts#L96-L119)
+[`src/main/tenant.ts`, lines 22–45](../../apps/desktop/src/main/tenant.ts#L22-L45)
 
 ```ts
 /**
@@ -3944,12 +3432,16 @@ export type UpdatesConfig = z.infer<typeof UpdatesSchema>
 
 <!-- /code -->
 
-Where Check for updates looks for new releases, and the key they must be signed with. For Morse
-Micro, `tenant.json` has `"updates": { "repo": "Camby10101/Desktop-Wizard", "publicKey": "MCow…" }`.
+Where Check for updates looks for new releases, and the key they must be signed with. A tenant
+that offers updates has, for example, `"updates": { "repo": "owner/name", "publicKey": "MCow…" }`
+in its `tenant.json`. The `desktop-wizard` tenant has none, so its Settings has no Check for
+updates.
 
 - `repo`: the GitHub repository, as "owner/name". `[\w.-]+` is one or more letters, digits, `_`,
   `.` or `-` (`\w` covers the first three), so the pattern is two such names with one `/`
-  between them, and nothing else can end up in the addresses built from it.
+  between them, and nothing else can end up in the addresses built from it. As the comment says,
+  releases are read from GitHub's public API, so the repository must be public; no token is
+  needed.
 - `api`: GitHub's API. `http` is allowed as well as `https`, so a dev run can point it at a test
   server on the PC.
 - `downloads`: as the comment says, where release files come from: an installer is only
@@ -3960,9 +3452,196 @@ Micro, `tenant.json` has `"updates": { "repo": "Camby10101/Desktop-Wizard", "pub
   characters and `=` after it are the key itself.
 - `UpdatesSchema = UpdatesFields.extend({ ... })`: the same fields, with GitHub's own addresses as
   defaults (`https://api.github.com` and `https://github.com`), so a tenant only names its
-  repository. As for Atlassian, the fields are kept separately for the dev override, without the
-  defaults.
+  repository. `.extend()` replaces those two fields, and `UpdatesFields.shape.api` is the original
+  field's schema, to add `.default(...)` to. The fields are kept separately so the dev override
+  can use them without the defaults (see
+  [`DevOverrideSchema`](#testserverurl-devoverrideschema-and-devoverride)).
 - `UpdatesConfig`: the TypeScript type, with `api` and `downloads` always there.
+
+### `START_PAGES`
+
+<!-- code: apps/desktop/src/main/tenant.ts#START_PAGES -->
+
+[`src/main/tenant.ts`, lines 47–51](../../apps/desktop/src/main/tenant.ts#L47-L51)
+
+```ts
+/**
+ * What the panel opens on: the text box for asking Claude (`ask`), or the Google apps (`apps`).
+ * The other one is behind its icon (`ask` or `apps` in `actions`).
+ */
+export const START_PAGES = ['ask', 'apps'] as const satisfies StartPage[]
+```
+
+<!-- /code -->
+
+What the panel opens on, as the comment says: the text box for asking Claude (`ask`), or Google's
+apps (`apps`). The `desktop-wizard` tenant leaves it out, so it opens on the text box, with the
+apps behind the Apps icon.
+
+- `as const`: makes the list's type the two exact strings, read-only, rather than `string[]`.
+  That's what `z.enum()` needs to produce the `'ask' | 'apps'` type.
+- `satisfies StartPage[]`: checks every entry is a `StartPage` (the type in `src/shared/types.ts`
+  that the pages see) without changing the list's own type. A misspelt entry is a compile error.
+
+### `TenantSchema` and `Tenant`
+
+<!-- code: apps/desktop/src/main/tenant.ts#TenantSchema,Tenant -->
+
+[`src/main/tenant.ts`, lines 53–75](../../apps/desktop/src/main/tenant.ts#L53-L75)
+
+```ts
+export const TenantSchema = z
+  .object({
+    id: z.string().regex(/^[a-z0-9-]+$/),
+    appName: z.string().min(1),
+    accentColor: z.string().regex(/^#[0-9a-fA-F]{6}$/, 'must be a #RRGGBB colour'),
+    actions: z
+      .array(z.enum(ACTION_IDS))
+      .min(1)
+      .refine((ids) => new Set(ids).size === ids.length, 'actions must not repeat'),
+    startPage: z.enum(START_PAGES).default('ask'),
+    /** Signing in with Google; needed for the Mail icon. */
+    google: GoogleSchema.optional(),
+    /** Offers Check for updates in Settings. */
+    updates: UpdatesSchema.optional(),
+  })
+  .refine((tenant) => !tenant.actions.includes('mail') || tenant.google !== undefined, {
+    message: 'the mail action needs google',
+  })
+  .refine((tenant) => tenant.startPage !== 'apps' || tenant.actions.includes('ask'), {
+    message: 'starting on the apps page needs the ask action, to reach the text box',
+  })
+
+export type Tenant = z.infer<typeof TenantSchema>
+```
+
+<!-- /code -->
+
+The whole `tenant.json`.
+
+- `id: z.string().regex(/^[a-z0-9-]+$/)`: lowercase letters, digits and hyphens only. It must
+  also match the tenant's folder name; the tenants test checks that.
+- `accentColor`: a `#RRGGBB` colour. The second argument of `regex()` is the error message.
+- `z.array(z.enum(ACTION_IDS)).min(1)`: which icons appear above the bubble, in order. Each must
+  be a known action, and there must be at least one.
+- `.refine((ids) => new Set(ids).size === ids.length, ...)`: a `Set` drops duplicates, so if it's
+  smaller than the list, an action is listed twice.
+- `startPage: z.enum(START_PAGES).default('ask')`: what the panel opens on; the text box unless
+  the tenant says otherwise. Because of `.default()`, `startPage` is always there in the `Tenant`
+  type, so the code never has to handle it missing.
+- `google: GoogleSchema.optional()`: as the comment says, signing in with Google, which the Mail
+  icon needs. The apps page doesn't: without a Google account it opens Google's apps in whichever
+  account the browser has.
+- `updates: UpdatesSchema.optional()`: as the comment says, offers Check for updates in Settings.
+- `.refine((tenant) => !tenant.actions.includes('mail') || tenant.google !== undefined, ...)`: a
+  check on the whole object, so it can compare fields: a tenant that shows the Mail icon must have
+  a `google` block. `||` reads "either there's no Mail icon, or there's a `google` block". If the
+  check fails, parsing throws with `message`. A blank client ID still passes, so a tenant can ship
+  the icon before the client is made.
+- `.refine((tenant) => tenant.startPage !== 'apps' || tenant.actions.includes('ask'), ...)`: a
+  tenant that opens on the apps page must show the Ask Claude icon, or there would be no way to
+  reach the text box.
+- `type Tenant = z.infer<typeof TenantSchema>`: the type derived from the schema, so the
+  compile-time type and the run-time check can't drift apart.
+
+### `hasGoogle()` and `brandingOf()`
+
+<!-- code: apps/desktop/src/main/tenant.ts#hasGoogle,brandingOf -->
+
+[`src/main/tenant.ts`, lines 77–90](../../apps/desktop/src/main/tenant.ts#L77-L90)
+
+```ts
+/** Google sign-in is set up: there's a client ID. */
+export const hasGoogle = (tenant: Tenant): boolean => Boolean(tenant.google?.clientId.trim())
+
+export function brandingOf(tenant: Tenant): Branding {
+  const { appName, accentColor, actions, startPage } = tenant
+  return {
+    appName,
+    accentColor,
+    actions,
+    startPage,
+    google: hasGoogle(tenant),
+    updates: tenant.updates !== undefined,
+  }
+}
+```
+
+<!-- /code -->
+
+- `hasGoogle(tenant)`: as its comment says, whether Google sign-in is set up: there's a client ID.
+  `?.` reads `clientId` only if there's a `google` block, and `.trim()` makes a value of only
+  spaces count as blank. `Boolean(...)` turns the result (`undefined` or a string) into `true` or
+  `false`.
+- `brandingOf(tenant)`: the part of the tenant the pages need: the name, the accent colour, the
+  action list, the start page, whether Google sign-in is set up (`google`, just `true` or
+  `false`), and whether Settings offers Check for updates (`updates: tenant.updates !== undefined`,
+  the same). It goes into the state snapshot from `getState`. The object is rebuilt field by field
+  rather than passed as is, so the Google client and the release key never go to the pages.
+
+### `TestServerUrl`, `DevOverrideSchema` and `DevOverride`
+
+<!-- code: apps/desktop/src/main/tenant.ts#TestServerUrl,DevOverrideSchema,DevOverride -->
+
+[`src/main/tenant.ts`, lines 92–124](../../apps/desktop/src/main/tenant.ts#L92-L124)
+
+```ts
+/** A test server's address: https, or plain http on this PC only. */
+const TestServerUrl = z
+  .url()
+  .refine((url) => url.startsWith('https://') || /^http:\/\/127\.0\.0\.1[:/]/.test(url), {
+    message: 'must be https, or http://127.0.0.1',
+  })
+
+/**
+ * Dev runs only: a JSON file (path in DESKTOP_ASSIST_DEV_CONFIG) can override `startPage`,
+ * `google` and `updates`, so a development copy can use its own Google client, or a test server,
+ * without editing tenant.json. Installed builds never read it.
+ */
+export const DevOverrideSchema = z.object({
+  startPage: z.enum(START_PAGES).optional(),
+  google: GoogleSchema.partial().optional(),
+  // Without the defaults, so a partial override can't reset what tenant.json sets.
+  updates: UpdatesFields.partial().optional(),
+  /**
+   * Where Google's sign-in and Gmail are reached, for a test server on this PC
+   * (GOOGLE_ENDPOINTS's names; plain http only to 127.0.0.1).
+   */
+  googleEndpoints: z
+    .object({
+      auth: TestServerUrl,
+      token: TestServerUrl,
+      revoke: TestServerUrl,
+      gmail: TestServerUrl,
+    })
+    .partial()
+    .optional(),
+})
+
+export type DevOverride = z.infer<typeof DevOverrideSchema>
+```
+
+<!-- /code -->
+
+The shape of the dev-only override file read by [`readDevOverride()`](#readdevoverride) and
+merged into the tenant by [`withDevOverride()`](#withdevoverride). `.partial()` makes every field
+of a schema optional, so the file only needs the settings it changes.
+
+- `TestServerUrl`: as its comment says, a test server's address: `https`, or plain `http` only to
+  `127.0.0.1`, this computer. `[:/]` after the address means a port or a path must follow, so
+  `http://127.0.0.1.example.com` doesn't count.
+- `startPage: z.enum(START_PAGES).optional()`: lets a dev run try the other start page.
+- `google: GoogleSchema.partial().optional()`: lets a dev run use a Google client of its own,
+  without editing `tenant.json`.
+- `updates: UpdatesFields.partial().optional()`: the same for Check for updates, such as a test
+  server in place of GitHub's API (`api`). As the comment says, it's built from the fields without
+  the defaults: otherwise an override that only gives `api` would also get `downloads` set to
+  GitHub's, and the merge in `withDevOverride()` would replace the tenant's.
+- `googleEndpoints`: as the comment says, where Google's sign-in and Gmail are reached, for a test
+  server on this computer. The names are those of `GOOGLE_ENDPOINTS` in
+  [`GoogleAccount.ts`](3-google.md), and each must be a `TestServerUrl`. It isn't part of the
+  tenant: `start()` hands it straight to `GoogleAccount`.
+- `DevOverride`: the TypeScript type, worked out from the schema.
 
 ## `src/main/debugging.ts`: no debugging in an installed copy
 
@@ -3973,7 +3652,7 @@ Micro, `tenant.json` has `"updates": { "repo": "Camby10101/Desktop-Wizard", "pub
 ```ts
 /**
  * Command-line switches that would let another program on the PC look inside Desktop Wizard or
- * drive it: Chromium's remote debugging (the pages, whose bridge reaches Jira with the user's
+ * drive it: Chromium's remote debugging (the pages, whose bridge reaches Gmail with the user's
  * sign-in) and Node's inspector (the main process). An installed copy refuses to start with any
  * of them. Node's are also switched off in the .exe itself (the fuses in electron-builder.cjs).
  */
@@ -3996,11 +3675,12 @@ export function debugSwitches(hasSwitch: (name: string) => boolean): string[] {
 
 The switches an installed copy refuses to start with, as the comment says. Started with
 `--remote-debugging-port=9222`, an Electron app lets any program on the PC connect to that port
-and run code in its pages. Desktop Wizard's panel has the `window.assist` bridge, which can search
-Jira and read issues as the user, so that would hand another program the user's Jira through the
-app. `--remote-debugging-pipe` does the same over a pipe. `--inspect` and its relatives start
-Node's debugger in the main process; the fuses in `electron-builder.cjs` already make the `.exe`
-ignore those, and listing them here is a second guard.
+and run code in its pages. Desktop Wizard's panel has the `window.assist` bridge, which can read
+the user's Gmail through the app's sign-in, so that would hand another program the user's mail.
+`--remote-debugging-pipe` does the same over a pipe. `--inspect` and its relatives start Node's
+debugger in the main process, which holds the Google sign-in itself; the fuses in
+`electron-builder.cjs` already make the `.exe` ignore those, and listing them here is a second
+guard.
 
 - `debugSwitches(hasSwitch)`: the switches from the list that the app was started with. It's given
   `app.commandLine.hasSwitch` rather than calling it, so `tests/debugging.test.ts` can try it
@@ -4009,308 +3689,26 @@ ignore those, and listing them here is a second guard.
 - The module-level code in `index.ts` exits when this isn't empty (see
   [Module-level code](#module-level-code)).
 
-### `SignInConfig` and `ClaudeAccessConfig`
-
-<!-- code: apps/desktop/src/main/tenant.ts#SignInConfig,ClaudeAccessConfig -->
-
-[`src/main/tenant.ts`, lines 121–122](../../apps/desktop/src/main/tenant.ts#L121-L122)
-
-```ts
-export type SignInConfig = z.infer<typeof SignInSchema>
-
-export type ClaudeAccessConfig = z.infer<typeof ClaudeAccessSchema>
-```
-
-<!-- /code -->
-
-The TypeScript types of the two settings blocks. `z.infer<typeof SignInSchema>` derives the type
-from the schema, so the compile-time type and the run-time check can't drift apart. `oidc.ts`
-and `AnthropicBackend.ts` use these types.
-
-### `CHAT_APPS`
-
-<!-- code: apps/desktop/src/main/tenant.ts#CHAT_APPS -->
-
-[`src/main/tenant.ts`, lines 124–132](../../apps/desktop/src/main/tenant.ts#L124-L132)
-
-```ts
-/**
- * Where conversations with Claude happen.
- * - `claude-desktop`: Desktop Wizard hands the question to the Claude Desktop app, so it uses the
- *   person's own Claude (Team/Enterprise) account and counts against their own usage limit. No
- *   sign-in in Desktop Wizard.
- * - `built-in`: the chat runs in the panel, through the Claude API, after a JumpCloud sign-in
- *   (`signIn` and `claudeAccess`). Usage is billed to the company's Claude Console account.
- */
-export const CHAT_APPS = ['built-in', 'claude-desktop'] as const satisfies ChatApp[]
-```
-
-<!-- /code -->
-
-The two places a question can go, as the comment explains. With `claude-desktop` the app has no
-sign-in and sends nothing to Anthropic itself: it opens the question in the Claude Desktop app
-(see [Claude Desktop](9-claude-desktop.md)). With `built-in` the panel is a chat of its own,
-billed to the company.
-
-- `as const`: makes the list's type the two exact strings, read-only, rather than `string[]`.
-  That's what `z.enum()` needs to produce the `'built-in' | 'claude-desktop'` type.
-- `satisfies ChatApp[]`: checks every entry is a `ChatApp` (the type in `src/shared/types.ts`
-  that the pages see) without changing the list's own type. A misspelt entry is a compile error.
-
-### `START_PAGES`
-
-<!-- code: apps/desktop/src/main/tenant.ts#START_PAGES -->
-
-[`src/main/tenant.ts`, lines 134–138](../../apps/desktop/src/main/tenant.ts#L134-L138)
-
-```ts
-/**
- * What the panel opens on: the text box for asking Claude (`ask`), or the Apps list (`apps`). The
- * other one is behind its icon (`ask` or `apps` in `actions`).
- */
-export const START_PAGES = ['ask', 'apps'] as const satisfies StartPage[]
-```
-
-<!-- /code -->
-
-What the panel opens on, as the comment says. Written the same way as `CHAT_APPS`: `as const` for
-`z.enum()`, and `satisfies StartPage[]` to check it against the `StartPage` type the pages use.
-Morse Micro opens on the Apps list, with the text box behind the Ask Claude icon.
-
-### `TenantSchema` and `Tenant`
-
-<!-- code: apps/desktop/src/main/tenant.ts#TenantSchema,Tenant -->
-
-[`src/main/tenant.ts`, lines 140–188](../../apps/desktop/src/main/tenant.ts#L140-L188)
-
-```ts
-export const TenantSchema = z
-  .object({
-    id: z.string().regex(/^[a-z0-9-]+$/),
-    companyName: z.string().min(1),
-    appName: z.string().min(1),
-    accentColor: z.string().regex(/^#[0-9a-fA-F]{6}$/, 'must be a #RRGGBB colour'),
-    actions: z
-      .array(z.enum(ACTION_IDS))
-      .min(1)
-      .refine((ids) => new Set(ids).size === ids.length, 'actions must not repeat'),
-    chatApp: z.enum(CHAT_APPS).default('built-in'),
-    startPage: z.enum(START_PAGES).default('ask'),
-    /** Extra instructions for Claude, added to the built-in chat's system prompt. */
-    systemPrompt: z.string().max(8000).optional(),
-    /** Needed for the Apps action. */
-    portal: PortalSchema.optional(),
-    /** Needed for the service desk icon. */
-    serviceDesk: ServiceDeskSchema.optional(),
-    /** Needed for the Jira icon. */
-    atlassian: AtlassianSchema.optional(),
-    /** Offers Check for updates in Settings. */
-    updates: UpdatesSchema.optional(),
-    /** Needed for the built-in chat only. */
-    signIn: SignInSchema.optional(),
-    claudeAccess: ClaudeAccessSchema.optional(),
-  })
-  .refine(
-    (tenant) => tenant.chatApp !== 'built-in' || Boolean(tenant.signIn && tenant.claudeAccess),
-    {
-      message: 'the built-in chat needs signIn and claudeAccess',
-    },
-  )
-  .refine((tenant) => !tenant.actions.includes('apps') || tenant.portal !== undefined, {
-    message: 'the apps action needs portal',
-  })
-  .refine((tenant) => !tenant.actions.includes('servicedesk') || tenant.serviceDesk !== undefined, {
-    message: 'the servicedesk action needs serviceDesk',
-  })
-  .refine((tenant) => !tenant.actions.includes('jira') || tenant.atlassian !== undefined, {
-    message: 'the jira action needs atlassian',
-  })
-  .refine((tenant) => tenant.startPage !== 'apps' || tenant.portal !== undefined, {
-    message: 'starting on the apps list needs portal',
-  })
-  .refine((tenant) => tenant.startPage !== 'apps' || tenant.actions.includes('ask'), {
-    message: 'starting on the apps list needs the ask action, to reach the text box',
-  })
-
-export type Tenant = z.infer<typeof TenantSchema>
-```
-
-<!-- /code -->
-
-The whole `tenant.json`.
-
-- `id: z.string().regex(/^[a-z0-9-]+$/)`: lowercase letters, digits and hyphens only. It must
-  also match the tenant's folder name; the tenants test checks that.
-- `accentColor`: a `#RRGGBB` colour. The second argument of `regex()` is the error message.
-- `z.array(z.enum(ACTION_IDS)).min(1)`: which icons appear above the bubble, in order. Each must
-  be a known action, and there must be at least one.
-- `.refine((ids) => new Set(ids).size === ids.length, ...)`: a `Set` drops duplicates, so if it's
-  smaller than the list, an action is listed twice.
-- `chatApp: z.enum(CHAT_APPS).default('built-in')`: where questions go. A `tenant.json` without
-  it gets the built-in chat. Because of `.default()`, `chatApp` is always there in the `Tenant`
-  type, so the code never has to handle it missing.
-- `systemPrompt`: optional extra instructions for Claude, added after the built-in ones by
-  `buildSystemPrompt()`. Only the built-in chat uses it; Claude Desktop has its own (claude.ai's
-  organization instructions).
-- `startPage: z.enum(START_PAGES).default('ask')`: what the panel opens on; the text box unless
-  the tenant says otherwise.
-- `portal: PortalSchema.optional()`: only needed for the Apps list.
-- `serviceDesk: ServiceDeskSchema.optional()`: only needed for the service desk icon.
-- `atlassian: AtlassianSchema.optional()`: only needed for the Jira icon (and for My requests on
-  the service desk page).
-- `updates: UpdatesSchema.optional()`: as the comment says, offers Check for updates in Settings.
-- `signIn: SignInSchema.optional()`, `claudeAccess: ClaudeAccessSchema.optional()`: a Claude
-  Desktop tenant can leave both out.
-- `.refine((tenant) => tenant.chatApp !== 'built-in' || ...)`: a check on the whole object, so it
-  can compare fields: the built-in chat must have both `signIn` and `claudeAccess`. `||` reads
-  "either it isn't the built-in chat, or both are there". `Boolean(...)` turns the `&&` of the two
-  objects into `true` or `false`. If the check fails, parsing throws with `message`.
-- `.refine((tenant) => !tenant.actions.includes('apps') || tenant.portal !== undefined, ...)`: a
-  second check of the same kind: a tenant that shows the Apps icon must say which portal it's for.
-- `.refine((tenant) => !tenant.actions.includes('servicedesk') || ...)`: likewise, the service desk
-  icon needs the service desk's address, and the Jira icon (`'jira'`) needs `atlassian`.
-- `.refine((tenant) => tenant.startPage !== 'apps' || tenant.portal !== undefined, ...)`: so must a
-  tenant that starts on the Apps list.
-- `.refine((tenant) => tenant.startPage !== 'apps' || tenant.actions.includes('ask'), ...)`: and it
-  must show the Ask Claude icon, or there would be no way to reach the text box.
-
-### `brandingOf()`
-
-<!-- code: apps/desktop/src/main/tenant.ts#brandingOf -->
-
-[`src/main/tenant.ts`, lines 190–206](../../apps/desktop/src/main/tenant.ts#L190-L206)
-
-```ts
-export function brandingOf(tenant: Tenant): Branding {
-  const { companyName, appName, accentColor, actions, chatApp } = tenant
-  const portalName = tenant.portal?.name ?? null
-  const { startPage } = tenant
-  return {
-    companyName,
-    appName,
-    accentColor,
-    actions,
-    chatApp,
-    portalName,
-    startPage,
-    atlassianSite: tenant.atlassian?.site ?? null,
-    requestTypes: tenant.serviceDesk?.requests?.requestTypes ?? null,
-    updates: tenant.updates !== undefined,
-  }
-}
-```
-
-<!-- /code -->
-
-The part of the tenant the pages need: names, the accent colour, the action list, `chatApp`, which
-tells the panel whether to show the built-in chat or hand questions to Claude Desktop, and the
-portal's name for the Apps list (`null` without a portal; `?.` reads `name` only if there's a
-`portal`), the start page, the Atlassian site (`null` without one), the service desk's request
-types (`null` without them), and whether Settings offers Check for updates
-(`updates: tenant.updates !== undefined`, just `true` or `false`). It goes into the state snapshot
-from `getState`. The object is
-rebuilt field by field rather than passed as is, so the sign-in, Claude, portal and MCP server
-settings never go to the pages.
-
-### `missingSettings()`
-
-<!-- code: apps/desktop/src/main/tenant.ts#missingSettings -->
-
-[`src/main/tenant.ts`, lines 208–219](../../apps/desktop/src/main/tenant.ts#L208-L219)
-
-```ts
-/** The tenant.json settings still to be filled in before anyone can sign in, by name. */
-export function missingSettings(signIn: SignInConfig, access: ClaudeAccessConfig): string[] {
-  const required: Record<string, string> = {
-    'signIn.clientId': signIn.clientId,
-    'claudeAccess.organizationId': access.organizationId,
-    'claudeAccess.federationRuleId': access.federationRuleId,
-    'claudeAccess.serviceAccountId': access.serviceAccountId,
-  }
-  return Object.entries(required)
-    .filter(([, value]) => !value.trim())
-    .map(([name]) => name)
-}
-```
-
-<!-- /code -->
-
-Lists the required IDs that are still blank, by their name in `tenant.json` (for example
-`signIn.clientId`). `startBuiltInChat()` passes the list to `AuthManager`; if it isn't empty, the
-status is `unconfigured` and the chat box shows the list instead of a sign-in button.
-
-- `required`: only the IDs a tenant can leave blank. `issuer` and `redirectPort` aren't here
-  because the schema already requires them, and `workspaceId` is optional.
-- `!value.trim()`: a value of only spaces counts as blank.
-- `.filter(([, value]) => ...)`, `.map(([name]) => name)`: `Object.entries` gives `[name, value]`
-  pairs; the filter keeps the blank ones and the map keeps just their names.
-
-### `DevOverrideSchema`
-
-<!-- code: apps/desktop/src/main/tenant.ts#DevOverrideSchema -->
-
-[`src/main/tenant.ts`, lines 221–235](../../apps/desktop/src/main/tenant.ts#L221-L235)
-
-```ts
-/**
- * Dev runs only: a JSON file (path in DESKTOP_ASSIST_DEV_CONFIG) can override `chatApp`,
- * `startPage`, `portal`, `atlassian`, `updates`, `signIn` and `claudeAccess`, so the app can be
- * pointed at test servers without editing tenant.json. Installed builds never read it.
- */
-export const DevOverrideSchema = z.object({
-  chatApp: z.enum(CHAT_APPS).optional(),
-  startPage: z.enum(START_PAGES).optional(),
-  portal: PortalSchema.partial().optional(),
-  // Without the defaults, so a partial override can't reset what tenant.json sets.
-  atlassian: AtlassianFields.partial().optional(),
-  updates: UpdatesFields.partial().optional(),
-  signIn: SignInSchema.partial().optional(),
-  claudeAccess: ClaudeAccessSchema.partial().optional(),
-})
-```
-
-<!-- /code -->
-
-The shape of the dev-only override file read by [`withDevOverrides()`](#withdevoverrides).
-`.partial()` makes every field of a schema optional, so the file only needs the settings it
-changes.
-
-- `chatApp: z.enum(CHAT_APPS).optional()`: lets a dev run try the other kind of chat, for example
-  the built-in chat against a test identity provider while `tenant.json` says `claude-desktop`.
-- `startPage: z.enum(START_PAGES).optional()`: lets a dev run try the other start page.
-- `portal: PortalSchema.partial().optional()`: lets a dev run point the Apps list at a test
-  server (`appsServer`), without editing `tenant.json`.
-- `atlassian: AtlassianFields.partial().optional()`: the same for Atlassian, such as a test MCP
-  server. As the comment says, it's built from the fields without the defaults: otherwise an
-  override that only gives `mcpServer` would also get `knowledgeSpaces: []`, and the merge in
-  `withDevOverrides()` would wipe out the tenant's spaces.
-- `updates: UpdatesFields.partial().optional()`: the same for Check for updates, such as a test
-  server in place of GitHub's API (`api`), again without the defaults.
-
 ## `src/main/settings.ts`: the user's preferences
 
-`SettingsService` keeps the user's preferences in `preferences.json` in the userData folder: the
-reply effort (Fast, Balanced, Thorough) for the built-in chat, whether questions are sent in Claude
-Desktop automatically, the apps starred in the Apps list, light or dark mode, whether the
-character stands still and whether she does her idle animations, her size, where the bubble was
-dragged to, and whether "Start with Windows" has been set up. It also reports the settings the
-Settings menu shows. Created in `start()`; the Settings menu reaches it through the `settings...`
-IPC channels, and its size buttons through `characterSetSize`.
+`SettingsService` keeps the user's preferences in `preferences.json` in the userData folder:
+whether questions are sent in Claude Desktop automatically, the Google apps starred on the apps
+page, light or dark mode, whether the character stands still, does her idle animations and wears
+her hat, whether she steps out of the way of full-screen apps, her robe's colour, her size, where
+the bubble was dragged to, and whether "Start with Windows" has been set up. It also reports the
+settings the Settings menu shows. Created in `start()`; the Settings menu reaches it through the
+`settings...` IPC channels, and its size buttons through `characterSetSize`.
 
-### `DEFAULT_EFFORT`, `PreferencesSchema` and `Preferences`
+### `PreferencesSchema` and `Preferences`
 
-<!-- code: apps/desktop/src/main/settings.ts#DEFAULT_EFFORT,PreferencesSchema,Preferences -->
+<!-- code: apps/desktop/src/main/settings.ts#PreferencesSchema,Preferences -->
 
-[`src/main/settings.ts`, lines 10–45](../../apps/desktop/src/main/settings.ts#L10-L45)
+[`src/main/settings.ts`, lines 9–40](../../apps/desktop/src/main/settings.ts#L9-L40)
 
 ```ts
-/** Fast answers by default; Balanced and Thorough think longer. */
-export const DEFAULT_EFFORT: Effort = 'low'
-
 const PreferencesSchema = z.object({
   autoStartInitialized: z.boolean().optional(),
-  effort: z.enum(['low', 'medium', 'high']).optional(),
-  /** Claude Desktop: send the question in Claude, not just fill it in. On unless turned off. */
+  /** Send the question in Claude Desktop, not just fill it in. On unless turned off. */
   autoSend: z.boolean().optional(),
   /** Light or dark mode; dark until the user switches. */
   theme: z.enum(['dark', 'light']).optional(),
@@ -4321,13 +3719,13 @@ const PreferencesSchema = z.object({
   noHat: z.boolean().optional(),
   /** She steps out of the way of full-screen apps (Settings); on unless turned off. */
   hideInFullScreen: z.boolean().optional(),
-  /** Her robe's colour, chosen in Settings; the company's colour unless one is. */
+  /** Her robe's colour, chosen in Settings; the accent colour unless one is. */
   robeColor: z
     .string()
     .regex(/^#[0-9a-f]{6}$/i)
     .nullable()
     .optional(),
-  /** Apps starred in the Apps list (their IDs), shown first. */
+  /** Google apps starred on the apps page (their IDs), shown first. */
   favoriteApps: z.array(z.string().min(1).max(200)).max(500).optional(),
   /** How big she is, as a multiple of her usual size (see CHARACTER_SIZES). */
   characterScale: z.number().min(0.1).max(10).optional(),
@@ -4345,18 +3743,27 @@ type Preferences = z.infer<typeof PreferencesSchema>
 
 <!-- /code -->
 
-- `DEFAULT_EFFORT`: the effort until the user picks one. `low` is shown as Fast.
 - `PreferencesSchema`: what the file may contain. Every field is optional, so a missing field
-  just means "not set yet", and an older file still loads after a new preference is added.
+  just means "not set yet", and an older file still loads after a new preference is added. It
+  isn't exported: nothing else reads the file.
+- `autoStartInitialized`: whether "Start with Windows" has been switched on once already (see
+  [`init()`](#settingsserviceinit)).
+- `autoSend`: "Send in Claude automatically", for Claude Desktop. As the comment says, it's on
+  unless the user has turned it off: a missing value counts as on (see `get()`).
 - `theme`: light or dark mode; as the comment says, dark until the user switches.
 - `standStill`, `noIdles`: Stand still (she doesn't wander about on her own) and No idle animations
   (she doesn't do her habits on her own). As the comment says, both are off unless the user turns
   them on, so a missing value counts as off (see `get()`).
-- `favoriteApps`: the IDs of the starred apps. `.max(500)` keeps a damaged file from holding an
-  endless list.
-- `autoSend`: "Send in Claude automatically", for Claude Desktop. As the comment says, it's on
-  unless the user has turned it off: a missing value counts as on (see `get()`), so it's on for
-  everyone who installed before the setting existed too.
+- `noHat`: Settings → No hat. She wears her hat unless this is on.
+- `hideInFullScreen`: Hide in full-screen apps. Unlike the others it's on unless the user turns it
+  off, so a missing value counts as on. Only Windows can watch for full-screen apps (see
+  [The bubble controller](#the-bubble-controller) in `start()`).
+- `robeColor`: the robe colour picked in Settings, as `#` and six hex digits in either case.
+  `.nullable()` lets the file hold `null`, which is what choosing the accent colour again saves;
+  a missing value means the same.
+- `favoriteApps`: the IDs of the Google apps starred on the apps page. Each ID is 1 to 200
+  characters and `.max(500)` keeps a damaged file from holding an endless list. They aren't
+  checked against `GOOGLE_APP_IDS`: an ID the apps page doesn't know just matches nothing.
 - `characterScale`: as the comment says, how big the character is, as a multiple of her usual size
   (one of `CHARACTER_SIZES` in `src/shared/geometry.ts`). The schema only asks for a number from
   0.1 to 10, so a damaged file can't hold anything absurd; `BubbleController` snaps whatever is
@@ -4371,7 +3778,7 @@ type Preferences = z.infer<typeof PreferencesSchema>
 
 <!-- code: apps/desktop/src/main/settings.ts#SettingsService.prefs,saving,constructor -->
 
-[`src/main/settings.ts`, lines 48–54](../../apps/desktop/src/main/settings.ts#L48-L54)
+[`src/main/settings.ts`, lines 43–49](../../apps/desktop/src/main/settings.ts#L43-L49)
 
 ```ts
 private prefs: Preferences = {}
@@ -4401,13 +3808,10 @@ constructor(
 
 <!-- code: apps/desktop/src/main/settings.ts#SettingsService.init -->
 
-[`src/main/settings.ts`, lines 56–75](../../apps/desktop/src/main/settings.ts#L56-L75)
+[`src/main/settings.ts`, lines 51–61](../../apps/desktop/src/main/settings.ts#L51-L61)
 
 ```ts
-/**
- * Loads preferences. The first time an installed build runs, turns on "Start with Windows"; after
- * an update from Desktop Assist (its old name), keeps it on for the renamed .exe.
- */
+/** Loads preferences. The first time an installed build runs, turns on "Start with Windows". */
 async init(): Promise<void> {
   const result = await readJsonFile(this.preferencesPath, PreferencesSchema)
   this.prefs = result.status === 'ok' ? result.value : {}
@@ -4416,12 +3820,6 @@ async init(): Promise<void> {
   if (app.isPackaged && !this.prefs.autoStartInitialized) {
     this.setAutoStart(true)
     await this.save({ autoStartInitialized: true })
-  } else if (app.isPackaged && OS === 'windows') {
-    // Updated from Desktop Assist, Windows may still start the old .exe at sign-in.
-    adoptFormerLoginItem(app.getPath('exe'), {
-      startsAtLogin: (path) => app.getLoginItemSettings(path ? { path } : undefined).openAtLogin,
-      startAtLogin: () => app.setLoginItemSettings({ openAtLogin: true }),
-    })
   }
 }
 ```
@@ -4431,31 +3829,23 @@ async init(): Promise<void> {
 Loads the file once at startup (called from `start()`).
 
 - `readJsonFile(this.preferencesPath, PreferencesSchema)`: reads and checks the file (see
-  `storage/jsonFile.ts` in [The draft, screenshots and safe files](6-drafts-and-screenshots.md)).
+  `storage/jsonFile.ts` in [The draft, screenshots and safe files](5-drafts-and-screenshots.md)).
   If it's missing or damaged, the result isn't `ok` and the defaults (`{}`) are used; the damaged
   file is replaced at the next save. A file that exists but can't be read at all (a permissions
   error) throws, and startup ends with the error box from [`fail()`](#fail).
-- `if (app.isPackaged && !this.prefs.autoStartInitialized)`: the first time an installed build
-  runs, "Start with Windows" is switched on and `autoStartInitialized` is saved. Because of that
-  flag it happens only once: if the user turns it off later, it stays off.
-- `else if (app.isPackaged)`: every later start of an installed build, including the first after an
-  update from Desktop Assist (its preferences, flag and all, came across with its data folder). As
-  the comment says, Windows may still start the old `.exe` at sign-in, so `adoptFormerLoginItem()`
-  moves "Start with Windows" over to this one (see
-  [`adoptFormerLoginItem()`](#loginitems-and-adoptformerloginitem)); otherwise it changes nothing.
-  It's given Electron's startup list: `startsAtLogin(path)` asks
-  `app.getLoginItemSettings({ path })` whether Windows starts that `.exe` (this one when there's no
-  `path`), and `startAtLogin()` turns it on for this one with
-  `app.setLoginItemSettings({ openAtLogin: true })`.
 - `nativeTheme.themeSource = this.get().theme`: applies the saved light or dark mode (see
   [`setTheme()`](#settingsservicesettheme)). `init()` runs before the windows are created, so, as
   the comment says, no window ever shows in the other mode first.
+- `if (app.isPackaged && !this.prefs.autoStartInitialized)`: the first time an installed build
+  runs, "Start with Windows" (on a Mac, "Open at login") is switched on and `autoStartInitialized`
+  is saved. Because of that flag it happens only once: if the user turns it off later, it stays
+  off. A dev run never touches it.
 
 ### `SettingsService.get()`
 
 <!-- code: apps/desktop/src/main/settings.ts#SettingsService.get -->
 
-[`src/main/settings.ts`, lines 77–97](../../apps/desktop/src/main/settings.ts#L77-L97)
+[`src/main/settings.ts`, lines 63–82](../../apps/desktop/src/main/settings.ts#L63-L82)
 
 ```ts
 get(): Settings {
@@ -4467,7 +3857,6 @@ get(): Settings {
     autoStart: available && startsAtSignIn(app.getLoginItemSettings()),
     autoStartAvailable: available,
     screenshotsDir: this.screenshotsDir,
-    effort: this.prefs.effort ?? DEFAULT_EFFORT,
     autoSend: this.prefs.autoSend ?? true,
     favoriteApps: this.prefs.favoriteApps ?? [],
     theme: this.prefs.theme ?? 'dark',
@@ -4485,25 +3874,32 @@ get(): Settings {
 
 The current settings, as the Settings menu shows them (`Settings` in `src/shared/types.ts`).
 
-- `const available = app.isPackaged`: starting with Windows only makes sense for an installed
+- `const available = app.isPackaged`: starting at sign-in only makes sense for an installed
   build. A dev run would register the development copy of Electron.
-- `app.getLoginItemSettings().openAtLogin`: whether Windows will start the app at sign-in. It's
-  read from Windows every time rather than remembered, because the user can also change it in
-  Windows' Settings > Apps > Startup.
-- `this.prefs.effort ?? DEFAULT_EFFORT`: `??` uses the right-hand value when the left is `null`
-  or `undefined`.
-- `this.prefs.autoSend ?? true`: "Send in Claude automatically" is on until the user turns it off.
-- `canUninstall: available`: only an installed build has an uninstaller.
+- `os: OS`: which system the app is running on (`'windows'` or `'mac'`, from
+  [`platform.ts`](#srcmainplatformts-windows-and-macos)), so the menu can use that system's words
+  and leave out what it can't do.
+- `startsAtSignIn(app.getLoginItemSettings())`: whether the app will really start at sign-in. It's
+  read every time rather than remembered, because the user can also change it outside the app. As
+  the comment says, switching it off in Windows' Settings > Apps > Startup leaves the app's entry
+  in the list but skips it; `startsAtSignIn()` (in `autoStart.ts`) counts that as off, so the
+  switch in the menu doesn't wrongly show on.
+- `this.prefs.autoSend ?? true`: `??` uses the right-hand value when the left is `null` or
+  `undefined`, so "Send in Claude automatically" is on until the user turns it off.
 - `favoriteApps: this.prefs.favoriteApps ?? []`: no stars until the user adds some.
 - `theme: this.prefs.theme ?? 'dark'`: dark until the user switches.
-- `standStill: this.prefs.standStill ?? false`, `noIdles: this.prefs.noIdles ?? false`: she
-  wanders about and does her idle animations until the user says otherwise.
+- `standStill`, `noIdles` and `noHat`, each `?? false`: she wanders about, does her idle
+  animations and wears her hat until the user says otherwise.
+- `hideInFullScreen: this.prefs.hideInFullScreen ?? true`: she steps out of the way of
+  full-screen apps until the user turns it off.
+- `robeColor: this.prefs.robeColor ?? null`: `null` means the tenant's accent colour.
+- `canUninstall: available`: only an installed build has an uninstaller.
 
 ### `SettingsService.setAutoStart()`
 
 <!-- code: apps/desktop/src/main/settings.ts#SettingsService.setAutoStart -->
 
-[`src/main/settings.ts`, lines 99–106](../../apps/desktop/src/main/settings.ts#L99-L106)
+[`src/main/settings.ts`, lines 84–91](../../apps/desktop/src/main/settings.ts#L84-L91)
 
 ```ts
 /**
@@ -4518,23 +3914,21 @@ setAutoStart(enabled: boolean): Settings {
 
 <!-- /code -->
 
-Turns "Start with Windows" on or off. `app.setLoginItemSettings()` adds or removes the app's
-entry in the user's startup list (a "Run" entry in the user's part of the Windows registry).
-Nothing is saved in `preferences.json`, since Windows itself is the record. Returns the new
-settings, so the menu shows what actually happened; in a dev run that's still "off".
+Turns "Start with Windows" (on a Mac, "Open at login") on or off. `app.setLoginItemSettings()`
+adds or removes the app's entry in the user's startup list (on Windows, a "Run" entry in the
+user's part of the registry). `openAtLogin: enabled` is the entry itself; as the comment says,
+`enabled` also switches it back on in Windows' own Startup apps, in case the user had switched it
+off there, so turning it on in the menu really does turn it on. Nothing is saved in
+`preferences.json`, since the system itself is the record. In a dev run it does nothing. Returns
+the new settings, so the menu shows what actually happened; in a dev run that's still "off".
 
-### `SettingsService.setEffort()` and `SettingsService.setAutoSend()`
+### `SettingsService.setAutoSend()`
 
-<!-- code: apps/desktop/src/main/settings.ts#SettingsService.setEffort,setAutoSend -->
+<!-- code: apps/desktop/src/main/settings.ts#SettingsService.setAutoSend -->
 
-[`src/main/settings.ts`, lines 108–116](../../apps/desktop/src/main/settings.ts#L108-L116)
+[`src/main/settings.ts`, lines 93–96](../../apps/desktop/src/main/settings.ts#L93-L96)
 
 ```ts
-async setEffort(effort: Effort): Promise<Settings> {
-  await this.save({ effort })
-  return this.get()
-}
-
 async setAutoSend(autoSend: boolean): Promise<Settings> {
   await this.save({ autoSend })
   return this.get()
@@ -4543,16 +3937,15 @@ async setAutoSend(autoSend: boolean): Promise<Settings> {
 
 <!-- /code -->
 
-Save the reply effort and "Send in Claude automatically", and return the settings as they now
-are. Both take effect from the next question: `ChatSession` reads the effort through
-`getEffort()` each time it sends, and `ClaudeDesktop` reads the other through its `autoSend()`
-dependency each time it hands a question over.
+Saves "Send in Claude automatically" and returns the settings as they now are. It takes effect
+from the next question: `ClaudeDesktop` reads it through its `autoSend()` dependency each time it
+hands a question over.
 
 ### `SettingsService.setTheme()`
 
 <!-- code: apps/desktop/src/main/settings.ts#SettingsService.setTheme -->
 
-[`src/main/settings.ts`, lines 118–126](../../apps/desktop/src/main/settings.ts#L118-L126)
+[`src/main/settings.ts`, lines 98–106](../../apps/desktop/src/main/settings.ts#L98-L106)
 
 ```ts
 /**
@@ -4571,7 +3964,7 @@ async setTheme(theme: Theme): Promise<Settings> {
 Switches every Desktop Wizard window between light and dark, and saves the choice.
 
 - `nativeTheme.themeSource = theme`: Electron's `nativeTheme.themeSource` decides which mode the
-  app's pages are told the system is in: `'dark'` or `'light'` overrides Windows' own setting
+  app's pages are told the system is in: `'dark'` or `'light'` overrides the system's own setting
   (`'system'`, the default, would follow it). The pages see it as the CSS media feature
   `prefers-color-scheme`, which both the hand-written dark styles in `styles.css` and Tailwind's
   `dark:` classes follow. So both windows switch at once, without the pages doing anything.
@@ -4582,7 +3975,7 @@ Switches every Desktop Wizard window between light and dark, and saves the choic
 
 <!-- code: apps/desktop/src/main/settings.ts#SettingsService.setHabits -->
 
-[`src/main/settings.ts`, lines 128–132](../../apps/desktop/src/main/settings.ts#L128-L132)
+[`src/main/settings.ts`, lines 108–112](../../apps/desktop/src/main/settings.ts#L108-L112)
 
 ```ts
 /** Whether she wanders about, does her idle animations, and wears her hat (any of them). */
@@ -4594,26 +3987,53 @@ async setHabits(habits: Partial<Habits>): Promise<Settings> {
 
 <!-- /code -->
 
-Saves Stand still, No idle animations or both, and returns the settings as they now are. As its
-comment says, they're whether she wanders about and whether she does her idle animations on her
-own.
+Saves Stand still, No idle animations, No hat or any mix of them, and returns the settings as
+they now are. As its comment says, they're whether she wanders about, whether she does her idle
+animations on her own, and whether she wears her hat.
 
-- `habits: Partial<Habits>`: `Habits` (from `src/shared/types.ts`) is `standStill` and `noIdles`;
-  `Partial` makes each optional, so the menu sends only the switch that was flipped, and the other
-  is left as it was. `ipc.ts` has already checked that nothing else is in it.
+- `habits: Partial<Habits>`: `Habits` (from `src/shared/types.ts`) is `standStill`, `noIdles` and
+  `noHat`; `Partial` makes each optional, so the menu sends only the switch that was flipped, and
+  the others are left as they were. `ipc.ts` has already checked that nothing else is in it.
 - `await this.save(habits)`: `save()` merges what it's given into the preferences, so this needs
   nothing more.
 - Unlike the theme, nothing else happens here: `ipc.ts` passes the result to
-  `BubbleController.setHabits()`, which changes what she does at once.
+  `BubbleController.setHabits()`, which changes what she does at once, and tells her windows when
+  the hat changes so they redraw her.
+
+### `SettingsService.setHideInFullScreen()` and `SettingsService.setRobeColor()`
+
+<!-- code: apps/desktop/src/main/settings.ts#SettingsService.setHideInFullScreen,setRobeColor -->
+
+[`src/main/settings.ts`, lines 114–124](../../apps/desktop/src/main/settings.ts#L114-L124)
+
+```ts
+/** Whether she steps out of the way of full-screen apps. */
+async setHideInFullScreen(hideInFullScreen: boolean): Promise<Settings> {
+  await this.save({ hideInFullScreen })
+  return this.get()
+}
+
+/** Her robe's colour (`#rrggbb`), or null for the accent colour again. */
+async setRobeColor(robeColor: string | null): Promise<Settings> {
+  await this.save({ robeColor })
+  return this.get()
+}
+```
+
+<!-- /code -->
+
+Save Hide in full-screen apps and the robe's colour, and return the settings as they now are.
+Like `setHabits()`, neither does anything else itself: `ipc.ts` switches the full-screen watcher
+on or off, and sends the new colour to her windows so she changes as it's picked.
 
 ### `SettingsService.setFavoriteApp()`
 
 <!-- code: apps/desktop/src/main/settings.ts#SettingsService.setFavoriteApp -->
 
-[`src/main/settings.ts`, lines 146–151](../../apps/desktop/src/main/settings.ts#L146-L151)
+[`src/main/settings.ts`, lines 126–131](../../apps/desktop/src/main/settings.ts#L126-L131)
 
 ```ts
-/** Stars an app in the Apps list, or takes its star away. */
+/** Stars a Google app on the apps page, or takes its star away. */
 async setFavoriteApp(id: string, favorite: boolean): Promise<Settings> {
   const others = (this.prefs.favoriteApps ?? []).filter((favoriteId) => favoriteId !== id)
   await this.save({ favoriteApps: favorite ? [...others, id] : others })
@@ -4623,19 +4043,20 @@ async setFavoriteApp(id: string, favorite: boolean): Promise<Settings> {
 
 <!-- /code -->
 
-Stars an app in the Apps list, or takes the star away, and returns the settings with the new
-list, which the panel adopts.
+Stars one of Google's apps on the apps page, or takes the star away, and returns the settings
+with the new list, which the panel adopts.
 
 - `const others = (...).filter((favoriteId) => favoriteId !== id)`: the list without this app,
   whatever it was before. So starring twice doesn't add it twice.
 - `favorite ? [...others, id] : others`: starring adds it at the end; unstarring leaves it out.
-  The order here doesn't matter: the list shows starred apps by name (`orderApps()`).
+  The order here doesn't matter: the page shows starred apps first but in their usual order
+  (`orderApps()` in `src/shared/googleApps.ts`).
 
 ### `SettingsService.bubbleAnchor` and `SettingsService.setBubbleAnchor()`
 
 <!-- code: apps/desktop/src/main/settings.ts#SettingsService.bubbleAnchor,setBubbleAnchor -->
 
-[`src/main/settings.ts`, lines 153–159](../../apps/desktop/src/main/settings.ts#L153-L159)
+[`src/main/settings.ts`, lines 133–139](../../apps/desktop/src/main/settings.ts#L133-L139)
 
 ```ts
 get bubbleAnchor(): BubbleAnchor | null {
@@ -4659,7 +4080,7 @@ settles near the other bottom corner or on another display.
 
 <!-- code: apps/desktop/src/main/settings.ts#SettingsService.characterScale,setCharacterScale -->
 
-[`src/main/settings.ts`, lines 161–168](../../apps/desktop/src/main/settings.ts#L161-L168)
+[`src/main/settings.ts`, lines 141–148](../../apps/desktop/src/main/settings.ts#L141-L148)
 
 ```ts
 /** Her size as chosen in Settings, or null if it's never been changed. */
@@ -4675,17 +4096,17 @@ async setCharacterScale(scale: number): Promise<void> {
 <!-- /code -->
 
 The character's size, saved the same way as where she lives. As the comment says, the getter
-returns her size as chosen (under Size in the settings menu), or `null` if it's never been changed; `start()` passes
-it to `BubbleController` as `initialScale`, which starts her at her usual size for `null`.
-`setCharacterScale()` is called by the `characterSetSize` handler in `registerIpc()` each time the
-user makes her smaller or bigger. It saves the size the user asked for, even when her screen only
-has room for less.
+returns her size as chosen (under Size in the settings menu), or `null` if it's never been
+changed; `start()` passes it to `BubbleController` as `initialScale`, which starts her at her
+usual size for `null`. `setCharacterScale()` is called by the `characterSetSize` handler in
+`registerIpc()` each time the user makes her smaller or bigger. It saves the size the user asked
+for, even when her screen only has room for less.
 
 ### `SettingsService.save()`
 
 <!-- code: apps/desktop/src/main/settings.ts#SettingsService.save -->
 
-[`src/main/settings.ts`, lines 170–177](../../apps/desktop/src/main/settings.ts#L170-L177)
+[`src/main/settings.ts`, lines 150–157](../../apps/desktop/src/main/settings.ts#L150-L157)
 
 ```ts
 private async save(changes: Preferences): Promise<void> {
@@ -4718,11 +4139,11 @@ Writes are queued: each one starts only after the previous one has finished.
 
 ## `src/main/tray.ts`: the tray icon
 
-The icon in the Windows notification area (by the clock). Clicking it opens the panel, and its
-right-click menu has Open and Quit. It matters because the app has no taskbar button or window
-frame: this is the one place that always shows the app is running and offers a way to quit. The
-icon is the tenant's logo, or a plain circle in the accent colour if the tenant has no
-`logo.png`.
+The icon in the Windows notification area (by the clock), or in the menu bar on a Mac. Clicking
+it opens the panel, and its right-click menu has Open and Quit. It matters because the app has no
+taskbar button, Dock icon or window frame: this is the one place that always shows the app is
+running and offers a way to quit. The icon is the tenant's `logo.png` (for Desktop Wizard, her
+hat), or a plain circle in the accent colour if the tenant has none.
 
 ### `logos`, `logoPath`, `TRAY_SIZE` and `SCALE_FACTORS`
 

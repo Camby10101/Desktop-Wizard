@@ -1,71 +1,39 @@
 # Desktop Wizard
 
-A desktop assistant for Windows and macOS: a small character that stands on the taskbar (or above
-the Dock) near the bottom-right corner of the screen and opens a panel when clicked. Built for Morse Micro first. Branding lives in
-[`tenants/`](tenants/README.md), so another business can use it later.
+A desktop companion for Windows and macOS: a small pixel-art wizard who stands on the taskbar (or
+above the Dock) near the bottom-right corner of the screen and opens a panel when clicked. Ask
+Claude a question, read your Gmail, open Google's apps, take screenshots, or just watch her get on
+with her day. Anyone can use it: sign in with your own Google account and your own Claude account.
 
-**Download**
+**Building it:** there's no published installer for this edition yet. Build one with
+`npm run dist` (see [Getting started](#getting-started)), after giving it a Google client ID
+([docs/GOOGLE_SETUP.md](docs/GOOGLE_SETUP.md)). Check for updates appears in Settings once the
+edition has a release repository and key ([docs/RELEASING.md](docs/RELEASING.md)).
 
-- **Windows**: the newest installer is in [`installer/windows/`](installer/windows/)
-  ([Desktop Wizard-Setup-2.7.0.exe](installer/windows/Desktop%20Wizard-Setup-2.7.0.exe), with its
-  signature beside it), and on the newest
-  [release](https://github.com/Camby10101/Desktop-Wizard/releases/latest). Run it to install Desktop
-  Wizard for yourself (no admin needed).
-- **macOS** (from the first release with Mac support on): `Desktop.Wizard-<version>-mac.dmg` on the
-  newest [release](https://github.com/Camby10101/Desktop-Wizard/releases/latest) (too big to keep in
-  the repository). Open it and drag Desktop Wizard into Applications. It isn't signed by Apple, so the
-  first time, macOS says it can't check it: open **System Settings → Privacy & Security** and click
-  **Open Anyway** (see [docs/MAC.md](docs/MAC.md)).
+**The Morse Micro edition.** Desktop Wizard started as Morse Micro's desktop assistant, with
+JumpCloud sign-in, the JumpCloud apps list, Jira and the IT service desk. That edition is kept,
+unchanged, on the [`morse-micro`](https://github.com/Camby10101/Desktop-Wizard/tree/morse-micro)
+branch (version 2.7.0 and its installer). This edition has its own app ID
+(`com.desktopwizard.app`) and install folder, so it installs beside a Morse Micro copy rather than
+over it; they share the data folder `%APPDATA%\Desktop Wizard`, so only one runs at a time.
 
-Either way, an installed copy updates itself from Settings → Check for updates.
-
-- [docs/PLAN.md](docs/PLAN.md): the plan, architecture, milestones and decisions.
+- [docs/GOOGLE_SETUP.md](docs/GOOGLE_SETUP.md): setting up Google sign-in (a Google Cloud project
+  and an OAuth client), and who can sign in.
+- [docs/CLAUDE_DESKTOP_SETUP.md](docs/CLAUDE_DESKTOP_SETUP.md): what a PC needs so questions open
+  in Claude Desktop.
 - [docs/how-it-works.pdf](docs/how-it-works.pdf): new to the code? A guided tour of every part, with
   code examples, diagrams, walkthroughs of real moments, security, the tests and releasing.
-- [docs/MAC.md](docs/MAC.md): running on macOS: how Windows and Mac share one codebase, what works
-  on a Mac so far, and what's still to do.
+- [docs/code-guide/CODE_GUIDE.md](docs/code-guide/CODE_GUIDE.md): how the code fits together, with
+  the code of every function shown and explained.
 - [docs/CUSTOMIZING.md](docs/CUSTOMIZING.md): adding to the character (a habit, a toy, a
   performance, a colour), and where every part of her is.
-- [docs/code-guide/CODE_GUIDE.md](docs/code-guide/CODE_GUIDE.md): how the code fits together, with the code of every
-  function shown and explained.
-- [docs/CLAUDE_DESKTOP_SETUP.md](docs/CLAUDE_DESKTOP_SETUP.md): for IT, what each PC needs so
-  questions open in Claude Desktop.
-- [docs/APPS_SETUP.md](docs/APPS_SETUP.md): for IT, turning on the Apps list (JumpCloud's MCP
-  Server for users).
-- [docs/ATLASSIAN_SETUP.md](docs/ATLASSIAN_SETUP.md): for IT, Jira (notifications, search,
-  issues) and the service desk page (new requests, My requests).
+- [docs/MAC.md](docs/MAC.md): running on macOS: how Windows and Mac share one codebase, what works
+  on a Mac so far, and what's still to do.
 - [docs/RELEASING.md](docs/RELEASING.md): publishing a new version (built, signed with the release
   key and attached to a GitHub release), which copies then update to from Settings; keeping
   releases safe.
-- [docs/JUMPCLOUD_SETUP.md](docs/JUMPCLOUD_SETUP.md): for IT, setting up JumpCloud sign-in and
-  Claude access for the built-in chat (not used by Morse Micro since 3.1).
-
-**Status:** Milestones 0 (Foundation), 1 (Chat with Claude), 2.1 (bubble fixes), 3 (JumpCloud
-sign-in) and 4 (logos, favourites, service desk, light/dark mode, bubble-click fix), and features
-3.1 (questions open in Claude Desktop) and 3.2 (Apps list, Uninstall) are complete, as are
-Milestone 5 (the app-opening spinner; Jira and the service desk) and its fixes 5.1 and 5.2 (the
-bubble kept in front, and Check for updates). Version **1.0.0** was the first release (see
-[PLAN.md](docs/PLAN.md) §7h and [RELEASING.md](docs/RELEASING.md)); this is version **2.7.0**, with
-the animated character (forty-one habits, ten of them magic, six with toys she summons and two
-visits, from a little spirit and an owl; throw her and she tumbles; tricks with the taskbar's icons and the
-windows on the screen; battles with little monsters; her familiar, a black cat), her spells,
-the screen saver, and Robe colour, Stand still, No idle animations and Hide in full-screen apps in
-Settings
-(PLAN.md §7i).
-
-**Formerly Desktop Assist.** The app was called Desktop Assist up to version 1.0.0. Updating from
-then (from Settings, or with the new installer) installs over it and keeps everything: on its first
-start the new version moves the settings, the text box and the sign-ins across to its new data
-folder, and keeps "Start with Windows" on if it was. Screenshots taken before stay in
-`Pictures\Desktop Assist`. A few names keep the old name on purpose, because copies of 1.0.0
-depend on them: the app ID (`com.morsemicro.desktopassist`), by which Windows knows the install,
-so a new version replaces the old one rather than going beside it; the install folder
-(`desktop-assist`); and the text an update's signature signs (`desktop-assist-update …`), which
-1.0.0 checks updates against. The release key's place (`~/.desktop-assist`), the
-`DESKTOP_ASSIST_*` environment variables and the npm package names (`@desktop-assist/…`) keep it
-too, since nobody using the app sees them. The GitHub repository has been renamed
-`Camby10101/Desktop-Wizard`, and releases are published there; copies that still look for the old
-name are sent on to it.
+- [docs/PLAN.md](docs/PLAN.md): the original plan, architecture, milestones and decisions (written
+  for the Morse Micro edition).
 
 ## Features
 
@@ -74,11 +42,12 @@ name are sent on to it.
   her corner now and then. Click her to open or close the panel (she stops where she is); Esc or
   clicking elsewhere also closes it. She's anime-style pixel art, an original design drawn in code:
   an elf mage with long pointed ears, long silver-white hair, amber eyes, a wide-brimmed
-  hat with a gold moon and stars, a long robe in the company's accent colour with silver trim and
+  hat with a gold moon and stars, a long robe in purple (or a colour you pick) with silver trim and
   gold embroidery, and laced boots, seen from the front, diagonally or side on. Once she's been
   left alone a while she does things of her own now and then: hops, waves, stretches and yawns,
-  sips her tea, has a vision (a light shines down from the top of the screen and the company's
-  logo comes down it to hover over her head while she gazes up at it), curtsies, gazes into a
+  sips her tea, has a vision (a light shines down from the top of the screen and a gacha-style hero, one of six
+  at random, comes down it to hover over her head, with a burst of sparkles and five stars, waving,
+  while she gazes up at it), curtsies, gazes into a
   crystal ball, reads her spellbook, casts a little spell of sparkles, levitates over a glowing
   magic circle, sits on the taskbar, twirls, has a little magic butterfly land on her finger, dozes
   off and wakes with a start, glances about, juggles three glowing orbs, blows magic bubbles
@@ -124,56 +93,43 @@ name are sent on to it.
   screen saver's on). She wanders a little less far from her corner than she used to.
 - **The pointer**: zip it past her and she may jump; wiggle it near her and she may pounce at it
   (not every time, and not again for a while).
-- **News**: when a new Jira notification or a reply to one of your requests arrives, she hops up
-  holding a scroll.
+- **News**: when new mail arrives in your Gmail inbox, she hops up holding a scroll, and the Mail
+  icon gets a dot.
 - **Ask Claude**: type a question in the box beside the bubble (a speech bubble pointing at her
-  mouth) and press Enter (or **Ask in Claude**). The Claude Desktop app opens a new chat and the question is sent there, with any
-  attached screenshots pasted in, and Claude answers. It's your own Claude account, so it counts
+  mouth) and press Enter (or **Ask in Claude**). The Claude Desktop app opens a new chat and the
+  question is sent there, with any attached screenshots pasted in, and Claude answers. It's your own Claude account, so it counts
   against your own usage limit. (Turn off **Send in Claude automatically** in Settings to only
   fill the question in and send it yourself.) Shift+Enter adds a line; an unsent question is
   saved automatically. If Claude Desktop isn't installed, the panel says so, with a Download
   button.
-- **Or the built-in chat** (a tenant setting, `"chatApp": "built-in"`; Morse Micro used it until
-  3.1): chat with Claude (Claude Opus 5.5) in the card beside the bubble, after signing in once
-  with JumpCloud. Replies stream in with formatting and highlighted code, with Stop, Retry and
-  Copy. Usage is billed to the company's Claude Console account, through a service account IT
-  sets up; there's no API key.
-- **Your apps**: the panel opens on the apps in your JumpCloud User Portal, with their logos.
-  Click one to open it in your browser, signed in through JumpCloud (a spinner shows on it while
-  it opens). Star an app (the star on its
-  logo) to keep it at the top. The first time, **Sign in with JumpCloud** connects Desktop Wizard
-  to your portal in your browser.
+- **Mail**: sign in with Google once (in your browser) and the panel shows your Gmail inbox, the
+  newest 25, unread ones in bold. Search all your mail, open an email to read it (as plain text;
+  attachments are listed by name), **Ask Claude about it** (puts the email into the text box, for
+  a summary or a reply), or **Open in Gmail**. It only ever reads: it can't send, change, delete
+  or mark anything, and mail goes straight from Google to your PC. It checks for new mail every
+  two minutes.
+- **Google apps**: Gmail, Calendar, Drive, Docs, Sheets, Slides, Meet, Maps, YouTube and the rest,
+  each opened in your browser (in the Google account you signed in with, if you have several).
+  Star an app to keep it at the top; search when you're looking for one.
 - **Action icons** above the bubble:
-  - **Ask Claude** swaps the apps for the text box (above); click it again or press Esc to go
-    back. A dot on it means an unsent question is waiting.
-  - **Jira** (a bell): **Notifications** shows when someone else assigned you an issue or
-    mentioned you lately (a dot on the bell means something new; a notification stays new until
-    you open it, and the rest count as seen when you leave the page), and **Search** finds Jira
-    issues and Confluence pages. Click an issue to see it, ask Claude to summarise it, draft a reply or
-    suggest next steps, move it to another status, comment, or log time. The first time,
-    **Connect to Atlassian** connects Desktop Wizard to your Atlassian account in your browser.
-  - **IT service desk**: **New request** starts a request from what's in the text box (pick the
-    kind of request, give it a summary, attach a screenshot, include your PC's details; helpful IT
-    articles show while you type) and opens it on the service desk portal, where you add the rest
-    and send it. **My requests** shows
-    your IT requests and tells you (with a Windows notification) when IT replies or changes one.
+  - **Google apps** (a grid) swaps the text box for Google's apps; click it again or press Esc to
+    go back.
+  - **Mail** shows your inbox (above). A dot on it means new mail since you last looked.
   - **Screenshot** saves the screen the bubble is on to `Pictures\Desktop Wizard`.
   - **Settings**: **Light mode** (switches Desktop Wizard's colours; it starts dark), **Size**
     (makes the character smaller or bigger, from half her usual size to six times it, or as big as
     fits your screen; it's remembered), **Robe colour** (her robe and hat, the hat a darker shade
-    of it, in the company's colour, one of the swatches, or any hue from the slider; her trim and
+    of it, in her usual purple, one of the swatches, or any hue from the slider; her trim and
     patterns stay as they are), **Stand still** (she stays where she is instead of
     wandering about), **No idle animations** (she stops doing her habits on her own), **No hat**
     (she takes her hat off, in everything she does; all three are off to start with), **Hide in
     full-screen apps** (she steps aside while one is in front on her screen; on to start with),
     **Start with Windows** (on once installed; it shows whether Windows will really start her, even
     if it was switched off in Windows' own Startup apps), Send in Claude automatically, Open
-    screenshots folder,
-    Clear text box, **Check for updates** (downloads a newer release from GitHub, checks it's
-    signed with the release key, and installs it; Desktop Wizard closes and starts again on the
-    new version) and **Uninstall Desktop Wizard**. (With the
-    built-in chat: Response style (Fast / Balanced / Thorough), New conversation, and who you're
-    signed in as with **Log out**.)
+    screenshots folder, Clear text box, **Check for updates** (downloads a newer release from
+    GitHub, checks it's signed with the release key, and installs it; Desktop Wizard closes and
+    starts again on the new version; only when the edition has a release repository), who you're
+    signed in to Google as, with **Sign out of Google**, and **Uninstall Desktop Wizard**.
   - **Spells** (a wand) opens a menu of her eleven spells; the panel closes and she casts the one you
     pick. They're only pictures: clicks go straight through them, and clicking her stops a spell.
     - **Clones**: ten of her walk about the taskbar for thirty seconds, now and then waving.
@@ -196,10 +152,8 @@ name are sent on to it.
     click or press a key and it fades away, and she forms again on the taskbar.
   - **Close**: she dissolves into white motes, and the app quits.
 - **Attach screenshot** adds the newest screenshot to your next question; click it again to add
-  the one before, and so on (it says when there are no more). **Report to IT** turns
-  what you've typed (and the screenshot) into a new IT request.
-- **Issue keys**: type a Jira key like `ISD-1234` and an **Open ISD-1234** button appears.
-- A tray icon (the same logo) with Open and Quit.
+  the one before, and so on (it says when there are no more).
+- A tray icon (her hat) with Open and Quit.
 
 ## Getting started
 
@@ -209,25 +163,24 @@ name are sent on to it.
 2. Open a terminal in the `Desktop-Assist` folder and run `npm install` (first time only).
 3. Run `npm run dev`. The character appears on the taskbar in the bottom-right corner of your
    screen.
-4. Click the character, type a question and press Enter: Claude Desktop opens and sends it. (Claude
-   Desktop must be installed and signed in; with the built-in chat, click **Sign in with
-   JumpCloud** first.)
+4. Click the character, type a question and press Enter: Claude Desktop opens and sends it (Claude
+   Desktop must be installed and signed in). For Mail, give the app a Google client ID first
+   ([docs/GOOGLE_SETUP.md](docs/GOOGLE_SETUP.md)), then click the Mail icon and **Sign in with
+   Google**.
 5. To stop it, use the power icon above the character, Quit from the tray icon, or Ctrl+C in the
    terminal.
 
 **Install it like a normal app:**
 
-1. Run `npm run dist`. This builds `apps/desktop/dist/Desktop Wizard-Setup-2.2.0.exe` (named
-   after the version in `apps/desktop/package.json`; up to 1.0.0 it was
-   `Desktop Assist-Setup-<version>.exe`). Its last step signs the installer for Check for updates;
-   on a PC without the release key it stops there with a message, and the installer is still built
-   (see [RELEASING.md](docs/RELEASING.md)).
+1. Run `npm run dist`. This builds `apps/desktop/dist/Desktop Wizard-Setup-<version>.exe` (the
+   version in `apps/desktop/package.json`). For an edition with a release repository, its last
+   step signs the installer for Check for updates (see [RELEASING.md](docs/RELEASING.md)).
 2. Run that installer. It installs for your user only and starts the app straight away.
 3. The installed app starts with Windows (turn this off in Settings). Find it again in the
    Start menu as **Desktop Wizard**.
 
 Windows may warn about an unrecognised app because the installer isn't code-signed yet
-(**More info → Run anyway**). Code signing is a candidate for Milestone 6.
+(**More info → Run anyway**).
 
 ## Development
 
@@ -247,41 +200,42 @@ npm run docs:how    # rebuild docs/how-it-works.pdf from docs/how-it-works/
 ```
 
 The first `npm run dev` downloads the Electron binary. Dev runs keep their data (including the
-sign-in) in `%APPDATA%\Desktop Wizard (Dev)`, separate from an installed copy (an old
-`Desktop Assist (Dev)` folder is renamed to it on the first run). "Start with Windows" only works
-in the installed app.
+Google sign-in) in `%APPDATA%\Desktop Wizard (Dev)`, separate from an installed copy. "Start with
+Windows" only works in the installed app.
 
-For testing without real accounts, dev runs (never installed builds) read three environment
+For testing without real accounts, dev runs (never installed builds) read two environment
 variables:
 
-- `ANTHROPIC_BASE_URL`: point the app at a local mock of the Claude API.
-- `DESKTOP_ASSIST_DEV_CONFIG`: a JSON file whose `chatApp`, `portal`, `signIn` and `claudeAccess`
-  settings replace tenant.json's, for example to try the built-in chat against a local test sign-in
-  server.
+- `DESKTOP_ASSIST_DEV_CONFIG`: a JSON file whose `startPage`, `google` and `updates` settings
+  replace tenant.json's (a development copy's own Google client, say), and whose
+  `googleEndpoints` point Google's sign-in and Gmail at a test server on this PC.
 - `DESKTOP_ASSIST_DEV_USER_DATA`: a separate data folder, so tests never touch your own dev
   sign-in or notes.
 
-To build for a different tenant: `$env:TENANT = '<folder name>'; npm run dev`.
+The `DESKTOP_ASSIST_*` names and the npm package names (`@desktop-assist/…`) are from the app's
+first name, Desktop Assist; nobody using the app sees them.
 
-**Changing the logo:** replace `tenants/morse-micro/logo.png` (currently the Morse Micro "Mμ"
-mark, cut to a circle) and restart. It's the tray icon and the installed app's icon (the bubble on
-screen is the character). See [tenants/README.md](tenants/README.md) for tips.
+To build another edition: `$env:TENANT = '<folder name>'; npm run dev` (see
+[tenants/README.md](tenants/README.md)).
+
+**Changing the icons:** `tenants/desktop-wizard/icon.png` is the app's icon (the `.exe`, the
+installer, the Start menu: her face and hat) and `logo.png` the tray icon (her hat). Replace them
+and restart.
 
 ## Layout
 
 ```
 apps/desktop/
-  src/main/       Electron main process: windows, bubble state machine, handing questions to
-                  Claude Desktop (claudeDesktop.ts, sendInClaude.ts), the Apps list (apps/),
-                  the built-in chat (claude/) and its JumpCloud sign-in (auth/), draft,
-                  screenshots, uninstall, IPC
+  src/main/       Electron main process: windows, the bubble state machine, handing questions to
+                  Claude Desktop (claudeDesktop.ts, sendInClaude.ts), Google sign-in and Mail
+                  (google/), draft, screenshots, settings, updates, uninstall, IPC
   src/preload/    the typed `window.assist` bridge
-  src/renderer/   React views: the bubble, her clones, vision and spells' effects, the screen
-                  saver, and the panel (actions, settings, spells, chat, sign-in)
-  src/shared/     code both sides use: IPC contract, action registry, spells, layout constants,
-                  types
+  src/renderer/   React views: the bubble, her clones, vision, spells' effects and battles, the
+                  screen saver, and the panel (text box, Google apps, Mail, settings, spells)
+  src/shared/     code both sides use: IPC contract, action registry, Google's apps, spells,
+                  layout constants, types
   tests/          unit tests
-tenants/          per-business branding, enabled actions, where chats happen, sign-in settings
+tenants/          editions: name, accent colour, action icons, Google client, updates
 ```
 
 All runtime libraries are bundled by electron-vite, so they live in `devDependencies` and the

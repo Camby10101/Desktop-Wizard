@@ -488,7 +488,7 @@ describe('the rig', () => {
     const rows = draw({ view: 'front', face: 'up' })
     const lids = rows.findIndex((row) => row.includes('eeeee'))
     expect(rows[lids + 1]!.match(/i/g)!.length).toBeGreaterThanOrEqual(6)
-    // The vision habit has her looking up for most of it, while the logo is over her.
+    // The vision habit has her looking up for most of it, while the hero is over her.
     const lookingUp = (frame: string[]) => {
       const at = frame.findIndex((row) => row.includes('eeeee'))
       return at >= 0 && (frame[at + 1]!.match(/i/g)?.length ?? 0) >= 6

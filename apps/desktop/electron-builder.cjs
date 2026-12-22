@@ -3,24 +3,23 @@
 const { existsSync } = require('node:fs')
 const { join } = require('node:path')
 
-const tenant = process.env.TENANT ?? 'morse-micro'
-// The app's icon: the tenant's icon.png if it has one (Morse Micro's is its logo wearing the
-// character's hat), otherwise its logo.png.
+const tenant = process.env.TENANT ?? 'desktop-wizard'
+// The app's icon: the tenant's icon.png if it has one, otherwise its logo.png.
 const icon = ['icon.png', 'logo.png']
   .map((name) => join(__dirname, '../../tenants', tenant, name))
   .find((path) => existsSync(path))
 
 /** @type {import('electron-builder').Configuration} */
 module.exports = {
-  // Still the ID from when it was called Desktop Assist: Windows knows an install by it, so each
-  // new version installs over the old one (see src/main/formerName.ts for what else carries over).
-  appId: 'com.morsemicro.desktopassist',
+  // Windows knows an install by it, so each new version installs over the old one: it must not
+  // change (src/main/platform.ts uses it too).
+  appId: 'com.desktopwizard.app',
   productName: 'Desktop Wizard',
   directories: { output: 'dist', buildResources: 'build' },
   files: ['out/**', 'package.json'],
   // The install folder is named after the package; without this it would be the npm workspace
   // name, "@desktop-assist/desktop", which becomes "@desktop-assistdesktop".
-  extraMetadata: { name: 'desktop-assist' },
+  extraMetadata: { name: 'desktop-wizard' },
   npmRebuild: false,
   // Only English for Chromium's own words (its menus and messages): Desktop Wizard is in English,
   // and the other 53 languages would make the installer some 10 MB bigger. With the strongest

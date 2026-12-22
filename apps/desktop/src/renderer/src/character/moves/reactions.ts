@@ -37,7 +37,7 @@ export function pet(): Key[] {
   })
 }
 
-/** A new notification, from the front: she hops up holding a scroll open in front of her, delighted. */
+/** New email in Mail, from the front: she hops up holding a scroll open in front of her, delighted. */
 export function scroll(): Key[] {
   return through(REACTION_MS.scroll, (t) => {
     const up = between(t, 0, 0.12) * (1 - between(t, 0.82, 0.94))

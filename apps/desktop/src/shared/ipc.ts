@@ -2,28 +2,19 @@ import type { CommandActionId } from './actions'
 import type { Pose } from './character'
 import type { CharacterSize, Corner, Point } from './geometry'
 import type { Spell } from './spells'
+import type { GoogleAppId } from './googleApps'
 import type {
   ActionResult,
-  AppsState,
   AppState,
-  AskAboutIssueResult,
   AskResult,
-  AtlassianState,
   AttachResult,
-  AuthStatus,
-  ChatMessage,
-  ConfluencePage,
-  Effort,
+  GoogleState,
   Habits,
-  IssuePrompt,
-  IssueResult,
-  JiraFeed,
+  MailFeed,
+  MailOpenResult,
+  MailSearchResult,
   Mode,
-  NewRequest,
   Notes,
-  RaiseResult,
-  SearchResult,
-  SendResult,
   Settings,
   Theme,
   UninstallResult,
@@ -54,7 +45,6 @@ export const IPC = {
   screenshotsOpenFolder: 'assist:screenshots-open-folder',
   settingsGet: 'assist:settings-get',
   settingsSetAutoStart: 'assist:settings-set-auto-start',
-  settingsSetEffort: 'assist:settings-set-effort',
   settingsSetAutoSend: 'assist:settings-set-auto-send',
   settingsSetHideInFullScreen: 'assist:settings-set-hide-in-full-screen',
   settingsSetFavoriteApp: 'assist:settings-set-favorite-app',
@@ -63,41 +53,19 @@ export const IPC = {
   settingsSetRobeColor: 'assist:settings-set-robe-color',
   characterSetSize: 'assist:character-set-size',
   characterCastSpell: 'assist:character-cast-spell',
-  authSignIn: 'assist:auth-sign-in',
-  authCancel: 'assist:auth-cancel',
-  authSignOut: 'assist:auth-sign-out',
-  authRetry: 'assist:auth-retry',
-  chatSend: 'assist:chat-send',
-  chatStop: 'assist:chat-stop',
-  chatRetry: 'assist:chat-retry',
-  chatNew: 'assist:chat-new',
   claudeDesktopAsk: 'assist:claude-desktop-ask',
   claudeDesktopInstalled: 'assist:claude-desktop-installed',
   appUninstall: 'assist:app-uninstall',
-  appsGet: 'assist:apps-get',
-  appsSignIn: 'assist:apps-sign-in',
-  appsCancelSignIn: 'assist:apps-cancel-sign-in',
   appsOpen: 'assist:apps-open',
-  appsOpenPortal: 'assist:apps-open-portal',
-  atlassianGet: 'assist:atlassian-get',
-  atlassianSignIn: 'assist:atlassian-sign-in',
-  atlassianCancelSignIn: 'assist:atlassian-cancel-sign-in',
-  atlassianSignOut: 'assist:atlassian-sign-out',
-  atlassianRetry: 'assist:atlassian-retry',
-  atlassianFeed: 'assist:atlassian-feed',
-  atlassianMarkNotificationsRead: 'assist:atlassian-mark-notifications-read',
-  atlassianMarkRequestsRead: 'assist:atlassian-mark-requests-read',
-  atlassianSearch: 'assist:atlassian-search',
-  atlassianIssue: 'assist:atlassian-issue',
-  atlassianTransition: 'assist:atlassian-transition',
-  atlassianComment: 'assist:atlassian-comment',
-  atlassianLogWork: 'assist:atlassian-log-work',
-  atlassianArticles: 'assist:atlassian-articles',
-  atlassianProjectKeys: 'assist:atlassian-project-keys',
-  atlassianAsk: 'assist:atlassian-ask',
-  serviceDeskPcDetails: 'assist:service-desk-pc-details',
-  serviceDeskRaise: 'assist:service-desk-raise',
-  serviceDeskOpenMyRequests: 'assist:service-desk-open-my-requests',
+  googleGet: 'assist:google-get',
+  googleSignIn: 'assist:google-sign-in',
+  googleCancelSignIn: 'assist:google-cancel-sign-in',
+  googleSignOut: 'assist:google-sign-out',
+  mailGet: 'assist:mail-get',
+  mailMarkSeen: 'assist:mail-mark-seen',
+  mailSearch: 'assist:mail-search',
+  mailOpen: 'assist:mail-open',
+  mailOpenInGmail: 'assist:mail-open-in-gmail',
   updatesGet: 'assist:updates-get',
   updatesCheck: 'assist:updates-check',
   screensaverWake: 'assist:screensaver-wake',
@@ -115,12 +83,8 @@ export const IPC = {
   cornerChanged: 'assist:corner-changed',
   sizeChanged: 'assist:size-changed',
   clickThroughReset: 'assist:click-through-reset',
-  authStatus: 'assist:auth-status',
-  chatMessage: 'assist:chat-message',
-  chatReset: 'assist:chat-reset',
-  appsState: 'assist:apps-state',
-  atlassianState: 'assist:atlassian-state',
-  jiraFeed: 'assist:jira-feed',
+  googleState: 'assist:google-state',
+  mailFeed: 'assist:mail-feed',
   updateState: 'assist:update-state',
 } as const
 
@@ -166,16 +130,15 @@ export interface AssistApi {
   settings: {
     get(): Promise<Settings>
     setAutoStart(enabled: boolean): Promise<Settings>
-    setEffort(effort: Effort): Promise<Settings>
     setAutoSend(autoSend: boolean): Promise<Settings>
     setHideInFullScreen(hide: boolean): Promise<Settings>
-    /** Stars an app in the Apps list (it moves to the top), or takes its star away. */
+    /** Stars a Google app on the apps page (it moves to the top), or takes its star away. */
     setFavoriteApp(id: string, favorite: boolean): Promise<Settings>
     /** Light or dark mode for all of Desktop Wizard; saved. */
     setTheme(theme: Theme): Promise<Settings>
     /** Whether she stands still, and whether she does her idle animations; saved. */
     setHabits(habits: Partial<Habits>): Promise<Settings>
-    /** Her robe's colour (`#rrggbb`), or null for the company's; saved, and she changes at once. */
+    /** Her robe's colour (`#rrggbb`), or null for the accent colour; saved, she changes at once. */
     setRobeColor(color: string | null): Promise<Settings>
   }
   character: {
@@ -183,15 +146,6 @@ export interface AssistApi {
     setSize(scale: number): Promise<CharacterSize>
     /** Casts one of her spells: the panel closes so it can be seen. */
     castSpell(spell: Spell): Promise<void>
-  }
-  auth: {
-    /** Opens JumpCloud in the browser; progress arrives through `onAuthStatus`. */
-    signIn(): Promise<void>
-    /** Stops waiting for a sign-in started in the browser. */
-    cancel(): Promise<void>
-    signOut(): Promise<void>
-    /** Tries again to renew a saved sign-in that couldn't reach JumpCloud. */
-    retry(): Promise<void>
   }
   claudeDesktop: {
     /**
@@ -202,67 +156,36 @@ export interface AssistApi {
     /** Whether Claude Desktop is installed on this PC (anything handles claude:// links). */
     isInstalled(): Promise<boolean>
   }
-  /** The built-in chat (only when the tenant's `chatApp` is `built-in`). */
-  chat: {
-    /** Sends the draft text plus the draft's attached screenshots. */
-    send(text: string): Promise<SendResult>
-    stop(): Promise<void>
-    retry(): Promise<void>
-    newConversation(): Promise<void>
-  }
-  /** The user's JumpCloud portal apps (only when the tenant has a `portal`). */
+  /** The Google apps page. */
   apps: {
-    /** The list as it stands; loads it first if needed, or again with `refresh`. */
-    get(refresh?: boolean): Promise<AppsState>
-    /** Connects Desktop Wizard to the portal, in the browser; progress via onAppsState. */
-    signIn(): Promise<void>
-    cancelSignIn(): Promise<void>
-    /** Opens the app in the default browser (signed in through the portal). */
-    open(id: string): Promise<boolean>
-    openPortal(): Promise<void>
+    /**
+     * Opens one of Google's apps in the default browser, in the signed-in Google account if there
+     * is one, and closes the panel.
+     */
+    open(id: GoogleAppId): Promise<void>
   }
-  /** Jira and Confluence (only when the tenant has `atlassian`). */
-  atlassian: {
-    get(): Promise<AtlassianState>
-    /** Connects to Atlassian in the browser; progress via onAtlassianState. */
+  /** Signing in with Google (only when the tenant has a Google client ID). */
+  google: {
+    get(): Promise<GoogleState>
+    /** Opens Google's sign-in page in the browser; progress arrives through onGoogleState. */
     signIn(): Promise<void>
+    /** Stops waiting for a sign-in started in the browser. */
     cancelSignIn(): Promise<void>
-    /** Forgets the connection. */
+    /** Forgets the sign-in, here and at Google. */
     signOut(): Promise<void>
-    /** Tries the saved connection again after an error. */
-    retry(): Promise<void>
-    /** Notifications and the user's IT requests; checked again first with `refresh`. */
-    feed(refresh?: boolean): Promise<JiraFeed>
-    /** Marks one notification (by its id), or all of them, as seen. */
-    markNotificationsRead(id?: string): Promise<JiraFeed>
-    /** Marks what's new on one request (or all of them) as seen. */
-    markRequestsRead(key?: string): Promise<JiraFeed>
-    search(query: string): Promise<SearchResult>
-    issue(key: string): Promise<IssueResult>
-    transition(key: string, transitionId: string): Promise<IssueResult>
-    comment(key: string, body: string): Promise<IssueResult>
-    /** Jira's format: "30m", "1h 30m", "2d". */
-    logWork(key: string, timeSpent: string): Promise<IssueResult>
-    /** How-to pages about what the user is typing in a new request. */
-    articles(text: string): Promise<ConfluencePage[]>
-    /** The Jira projects' keys, or null if they can't be listed (e.g. not connected). */
-    projectKeys(): Promise<string[] | null>
-    /**
-     * Asks Claude about the issue, with its details: in Claude Desktop (the panel closes), or the
-     * chat in the panel.
-     */
-    ask(key: string, prompt: IssuePrompt): Promise<AskAboutIssueResult>
   }
-  /** Raising IT requests (only when the tenant's service desk lists request types). */
-  serviceDesk: {
-    /** What "Include PC details" adds. */
-    pcDetails(): Promise<string>
-    /**
-     * Opens the portal's form for the request, filled in, with the text box's screenshots on the
-     * clipboard to paste. Closes the panel if it worked.
-     */
-    raise(request: NewRequest): Promise<RaiseResult>
-    openMyRequests(): Promise<void>
+  /** The Gmail inbox, read-only (while signed in with Google). */
+  mail: {
+    /** The inbox as it stands; checked again first with `refresh`. */
+    get(refresh?: boolean): Promise<MailFeed>
+    /** The Mail page has been looked at: nothing in it is new any more. */
+    markSeen(): Promise<MailFeed>
+    /** Searches all the user's mail, as Gmail's search box does. */
+    search(query: string): Promise<MailSearchResult>
+    /** An email, as text. */
+    open(id: string): Promise<MailOpenResult>
+    /** Opens the email's conversation in Gmail, in the browser, and closes the panel. */
+    openInGmail(threadId: string): Promise<boolean>
   }
   /** Settings → Check for updates (only when the tenant has `updates`). */
   updates: {
@@ -286,7 +209,7 @@ export interface AssistApi {
   }
   /** The screen saver is ending: time for its scene to fade away (its pages). */
   onScreensaverEnd(callback: () => void): () => void
-  /** Her robe's colour was changed in Settings (null: the company's again). */
+  /** Her robe's colour was changed in Settings (null: the accent colour again). */
   onRobeColorChanged(callback: (color: string | null) => void): () => void
   /** Settings → No hat was flipped (true: her hat's off): her windows. */
   onHatChanged(callback: (noHat: boolean) => void): () => void
@@ -316,12 +239,8 @@ export interface AssistApi {
   onSizeChanged(callback: (size: CharacterSize) => void): () => void
   /** The panel was just shown with click-through reset; `pointer` is where the mouse is now. */
   onClickThroughReset(callback: (pointer: Point) => void): () => void
-  onAuthStatus(callback: (status: AuthStatus) => void): () => void
-  /** A message was added or changed (streamed text arrives this way). */
-  onChatMessage(callback: (message: ChatMessage) => void): () => void
-  onChatReset(callback: () => void): () => void
-  onAppsState(callback: (state: AppsState) => void): () => void
-  onAtlassianState(callback: (state: AtlassianState) => void): () => void
-  onJiraFeed(callback: (feed: JiraFeed) => void): () => void
+  onGoogleState(callback: (state: GoogleState) => void): () => void
+  /** The inbox changed (checked in the background, or seen). */
+  onMailFeed(callback: (feed: MailFeed) => void): () => void
   onUpdateState(callback: (state: UpdateState) => void): () => void
 }

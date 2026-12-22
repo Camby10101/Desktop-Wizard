@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { SCREEN_SAVER, type SaverScene } from '@shared/screenSaver'
+import { pointerWaker, SCREEN_SAVER, type SaverScene } from '@shared/screenSaver'
 import { GRID, HEADROOM } from '../character/rig'
 import { gazeFrames, PALETTE, setHat, type Frame } from '../character/sprite'
 import { useAccentColor, useRobeColor } from '../hooks/useAssistState'
@@ -54,23 +54,21 @@ export function ScreenSaverView() {
   const canvas = useRef<HTMLCanvasElement>(null)
   const veil = useRef<HTMLDivElement>(null)
 
-  // The user's back: the mouse moving (more than a nudge), a click, a scroll, a key, or another
+  // The user's back: the mouse moving (more than a bump), a click, a scroll, a key, or another
   // window taking the focus. Said once.
   useEffect(() => {
     let woken = false
-    let from: { x: number; y: number } | null = null
+    const movedEnough = pointerWaker()
     const opened = Date.now()
     const wake = () => {
       if (woken) return
       woken = true
       window.assist.screensaver.wake()
     }
-    // Where the pointer is in the window (which never moves): how far it's gone from where it was.
+    // Where the pointer is in the window (which never moves): how far it's gone since it came to
+    // rest.
     const onMove = (event: MouseEvent) => {
-      from ??= { x: event.clientX, y: event.clientY }
-      if (Math.hypot(event.clientX - from.x, event.clientY - from.y) > SCREEN_SAVER.wakeMove) {
-        wake()
-      }
+      if (movedEnough(event.clientX, event.clientY, event.timeStamp)) wake()
     }
     const onBlur = () => {
       if (Date.now() - opened > SCREEN_SAVER.blurGraceMs) wake()

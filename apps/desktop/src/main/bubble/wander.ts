@@ -199,7 +199,7 @@ export interface Pastimes {
 
 /**
  * How often a habit comes up compared with the others, which count 1 each: its HABITS `weight` (the
- * vision, the company's logo coming down to her, is a rare treat, about a fifth as likely).
+ * vision, a little gacha-style hero coming down to her, is a rare treat, about a fifth as likely).
  */
 export const FIDGET_WEIGHT = Object.fromEntries(
   FIDGETS.map((fidget) => [fidget, HABITS[fidget].weight ?? 1]),

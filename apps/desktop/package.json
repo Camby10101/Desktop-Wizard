@@ -1,10 +1,10 @@
 {
   "name": "@desktop-assist/desktop",
   "productName": "Desktop Wizard",
-  "version": "2.7.0",
+  "version": "3.0.0",
   "private": true,
-  "description": "Desktop assistant bubble for Windows",
-  "author": "Morse Micro",
+  "description": "A pixel-art wizard who lives on your desktop: ask Claude, open Google apps, read your mail",
+  "author": "Desktop Wizard",
   "main": "./out/main/index.js",
   "scripts": {
     "dev": "electron-vite dev",
@@ -18,9 +18,7 @@
     "dist:mac": "npm run typecheck && electron-vite build && electron-builder --mac --publish never"
   },
   "devDependencies": {
-    "@anthropic-ai/sdk": "^0.132.0",
     "@eslint/js": "^10.0.1",
-    "@modelcontextprotocol/sdk": "^1.32.1",
     "@tailwindcss/vite": "^4.3.3",
     "@types/node": "^24.19.1",
     "@types/react": "^19.3.0",
@@ -35,7 +33,6 @@
     "globals": "^17.13.0",
     "highlight.js": "^11.12.0",
     "lucide-react": "^1.49.0",
-    "openid-client": "^6.8.8",
     "react": "^19.3.0",
     "react-dom": "^19.3.0",
     "react-markdown": "^10.1.0",

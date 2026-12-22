@@ -69,23 +69,45 @@ export function inSeason(fidget: Fidget, when: Date): boolean {
 
 `SPELLS` lists her eleven spells in menu order, `SPELL_LABELS` their names, and `CAST_POSE` the habit
 she plays while each is drawn (the explosion's is her chant). `ACTION_IDS` lists the icons above her,
-and `ACTIONS` says whether each is a **command** (it does something: screenshot, screen saver, close,
-service desk) or a **popover** (it opens something in the panel: Ask, Apps, Jira, Settings, Spells).
-`tricks.ts` holds the taskbar tricks' timelines, shared by the main process and the page that draws
-them (section 19).
+and `ACTIONS` says whether each is a **command** (it does something: screenshot, screen saver,
+close) or a **popover** (it opens something in the panel: Ask Claude, Google apps, Mail, Settings,
+Spells). `tricks.ts` holds the taskbar tricks' timelines, shared by the main process and the page
+that draws them (section 19).
+
+#### `googleApps.ts`
+
+The Google apps page's list: `GOOGLE_APPS`, seventeen apps, each an `id`, a `name` and its address.
+The page shows them; the main process opens them. A page never sends an address, only an app's
+`id`, and the main process makes the address from it, in the Google account signed in here if
+there is one:
+
+```ts
+export function googleAppUrl(app: GoogleApp, email: string | null): string {
+  if (!email) return app.url
+  const url = new URL(app.url)
+  url.searchParams.set('authuser', email)
+  return url.href
+}
+```
+
+`authuser` tells Google which of the browser's accounts to open the app in, which matters when the
+browser is signed in to more than one (a work account and a personal one, say). Without a Google
+sign-in here, the app opens in whichever account the browser picks. `orderApps()` puts the starred
+ones first, each group keeping the list's order.
 
 #### `ipc.ts` and `types.ts`
 
 `ipc.ts` is the contract between the pages and the main process: `IPC`, every channel name, and
 `AssistApi`, the type of `window.assist`. `types.ts` holds the data that crosses it: `AppState` (what
-a page needs to draw itself), `Mode` (the bubble's five modes), `Settings`, `JiraFeed` and so on.
+a page needs to draw itself), `Mode` (the bubble's five modes), `Settings`, `GoogleState` (who's
+signed in to Google, never their tokens), `MailFeed` (the inbox) and so on.
 
 ```ts
 export const IPC = {
   getState: 'assist:get-state',
   bubbleClick: 'assist:bubble-click',
   bubbleDragStart: 'assist:bubble-drag-start',
-  // … about seventy more
+  // … about sixty more
 } as const
 ```
 
@@ -100,15 +122,17 @@ export const IPC = {
 **Files:** `settings.ts`, `notes/NotesStore.ts`, `screenshots/`, `storage/` · **Job:** remember things
 between runs, without ever leaving a half-written file. **Used by:** `index.ts`, `ipc.ts`.
 
-Everything lives in `%APPDATA%\Desktop Wizard` (screenshots go to `Pictures\Desktop Wizard`):
+Everything lives in `%APPDATA%\Desktop Wizard` (screenshots go to `Pictures\Desktop Wizard`; a
+development run, `npm run dev`, keeps its own in `%APPDATA%\Desktop Wizard (Dev)`, so it never
+shares a sign-in or a draft with an installed copy):
 
-| File                                  | What's in it                                                                                                                                                | Written by        |
-| ------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------- |
-| `preferences.json`                    | light or dark, her size, robe colour, where she stands, Stand still, No idle animations, No hat, Hide in full-screen apps, starred apps, Send automatically | `SettingsService` |
-| `notes.json`                          | the unsent question and its attached screenshots                                                                                                            | `NotesStore`      |
-| `atlassian.json`                      | which Jira notifications and request replies have been seen                                                                                                 | `Atlassian`       |
-| `jumpcloud-apps.bin`, `atlassian.bin` | the Apps list's and Jira's sign-ins, encrypted                                                                                                              | `McpAccount`      |
-| `logs\desktop-wizard.log`             | problems worth knowing about, for diagnosing an installed copy                                                                                              | `log.ts`          |
+| File                      | What's in it                                                                                                                                                       | Written by        |
+| ------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ----------------- |
+| `preferences.json`        | light or dark, her size, robe colour, where she stands, Stand still, No idle animations, No hat, Hide in full-screen apps, starred Google apps, Send automatically | `SettingsService` |
+| `notes.json`              | the unsent question and its attached screenshots                                                                                                                   | `NotesStore`      |
+| `google.bin`              | the Google sign-in: its refresh token, who it's for and what they allowed, encrypted                                                                               | `GoogleAccount`   |
+| `mail.json`               | when the Mail page was last looked at (nothing from any email)                                                                                                     | `Mail`            |
+| `logs\desktop-wizard.log` | problems worth knowing about, for diagnosing an installed copy                                                                                                     | `log.ts`          |
 
 #### `writeFileAtomic(path, data, shouldCommit)` (in `storage/jsonFile.ts`)
 
@@ -152,13 +176,14 @@ Start with Windows through `app.setLoginItemSettings()`.
 #### `ScreenshotService`
 
 `capture()` saves a PNG of her screen with a name that never overwrites an older one;
-`latest()` finds the newest one not yet attached; `forClaude()` shrinks one so its longest side is at
-most 1,568 pixels; `forClipboard()` stacks several into one image. `isInsideDir()` makes sure any
-path a page sends really is in the screenshots folder.
+`latest()` finds the newest one not yet attached; `forClipboard()` stacks several into one image,
+for pasting into Claude. `isInsideDir()` makes sure any path a page sends really is in the
+screenshots folder.
 
 #### `SecretStore`
 
-Keeps one secret in a file, encrypted with Windows DPAPI through Electron's `safeStorage`:
+Keeps one secret in a file, encrypted with Windows DPAPI through Electron's `safeStorage`. The app
+has one secret, the Google sign-in, kept in `google.bin`:
 
 ```ts
 async save(secret: string): Promise<void> {
@@ -201,15 +226,18 @@ if (refusedSwitches.length) {
 
 In order, it:
 
-1. checks `tenant.json` against `TenantSchema` (zod), removes the app menu, and opens the log;
+1. checks `tenant.json` against `TenantSchema` (zod), with a development run's own settings on top
+   if it has any (`readDevOverride()`: its own Google client, say), removes the app menu, and opens
+   the log;
 2. loads the draft (`NotesStore`) and the preferences (`SettingsService`);
 3. creates the bubble and panel windows, hidden, **after the last `await`**, so no page can ask for
    the app's state before there's anything to answer with;
 4. makes the parts of the character: her familiar, her vision, her spells' effects, the shell probe
    and her taskbar and window tricks (Windows only), her `Performances`, the `BubbleController`
    itself, her clones and the screen saver;
-5. makes the features the tenant asks for: Claude Desktop or the built-in chat, the Apps list,
-   Jira, the service desk, the updater;
+5. makes the features: Claude Desktop, the updater (only if the tenant has `updates`), and the
+   Google account (`GoogleAccount`) with its inbox (`Mail`), then reads the saved sign-in
+   (`google.init()`) without waiting for it;
 6. registers every IPC handler (`registerIpc`) and the tray icon;
 7. waits for both pages to be ready, then `bubble.start()` stands her on the taskbar, her page is
    told she's arriving (she forms out of white motes), and a check runs for ten minutes to make sure
@@ -257,10 +285,10 @@ if (spell === 'clones') {
 
 #### Shutting down
 
-`before-quit` stops every part (her windows, the shell probe, the screen saver, the Jira checks),
-removes the tray icon, and waits up to two seconds for the draft to be saved before letting the app
-quit. Close from the panel first plays `farewell()`: she dissolves into white motes, and the app
-quits when she's gone.
+`before-quit` stops every part (her windows, the shell probe, the screen saver, a Google sign-in
+still waiting for the browser, the inbox checks), removes the tray icon, and waits up to two
+seconds for the draft to be saved before letting the app quit. Close from the panel first plays
+`farewell()`: she dissolves into white motes, and the app quits when she's gone.
 
 > **Why it's built this way**
 > One place that builds everything makes the app's shape easy to see, and keeps every other file
@@ -273,9 +301,9 @@ quits when she's gone.
 **Used by:** `index.ts`, which calls `registerIpc(context)` once.
 
 `registerIpc` is handed an `IpcContext`: the windows allowed to call in, and every part a request
-might need (`controller`, `notes`, `settings`, `claudeDesktop`, `atlassian`, and so on, some of them
-`null` when the tenant doesn't have that feature). It defines two helpers and registers each channel
-with one of them:
+might need (`controller`, `notes`, `settings`, `claudeDesktop`, `google`, `mail`, and so on;
+`updater` is `null` when the tenant has no `updates`). It defines two helpers and registers each
+channel with one of them:
 
 ```ts
 export function registerIpc(ctx: IpcContext): void {
@@ -303,13 +331,15 @@ export function registerIpc(ctx: IpcContext): void {
 }
 ```
 
-Every argument has a **zod schema**: the text box at most `MAX_NOTE_LENGTH` characters, a Jira issue
-key matching `^[A-Z][A-Z0-9_]{1,9}-\d{1,7}$`, logged time in Jira's own format ("1h 30m"), a size
-from `CHARACTER_SIZES`, a spell from `SPELLS`. The screen saver's and the tricks' pages aren't among
-the trusted windows; each of those owners listens only to its own pages (by sender id).
+Every argument has a **zod schema**: the text box at most `MAX_NOTE_LENGTH` characters, a Gmail
+email's or conversation's ID matching `^[0-9a-zA-Z_-]{1,64}$`, a search at most 500 characters, a
+Google app from `GOOGLE_APP_IDS`, a size from `CHARACTER_SIZES`, a spell from `SPELLS`. The screen
+saver's and the tricks' pages aren't among the trusted windows; each of those owners listens only
+to its own pages (by sender id).
 
 > **Security**
-> Treat everything a page sends as untrusted, even though the pages are the app's own: a page shows
-> text from Jira, Confluence and Claude, and if any of it ever managed to run as script, this is the
-> wall it would hit. `openExternal`, for instance, opens only `http:`, `https:` and `mailto:` links,
-> so a crafted link can't open `file:` paths or start programs.
+> Treat everything a page sends as untrusted, even though the pages are the app's own: the Mail
+> page shows text from anyone who emails the user, and if any of it ever managed to run as script,
+> this is the wall it would hit. `openExternal`, for instance, opens only `http:`, `https:` and
+> `mailto:` links, so a crafted link can't open `file:` paths or start programs; and a Google app
+> is asked for by its ID, never its address.

@@ -31,7 +31,7 @@ export function useClickThrough(): void {
       if (event.buttons !== 0) return
       set(hitAt(pointer.x, pointer.y))
     }
-    // Content can change under a still pointer (a menu closes, the chat grows).
+    // Content can change under a still pointer (a menu closes, a page grows).
     const recheck = () =>
       requestAnimationFrame(() => {
         if (pointer) set(hitAt(pointer.x, pointer.y))

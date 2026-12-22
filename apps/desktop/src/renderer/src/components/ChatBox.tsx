@@ -1,12 +1,4 @@
-import {
-  ArrowUp,
-  ArrowUpRight,
-  LifeBuoy,
-  LoaderCircle,
-  Paperclip,
-  Square,
-  Ticket,
-} from 'lucide-react'
+import { ArrowUpRight, LoaderCircle, Paperclip } from 'lucide-react'
 import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import {
   UI,
@@ -16,22 +8,19 @@ import {
   type Corner,
   type PanelLayout,
 } from '@shared/geometry'
-import type { Attachment, ChatMessage } from '@shared/types'
+import type { Attachment } from '@shared/types'
 import type { ToastMessage } from '../hooks/useToast'
 import { anchored, originClass } from '../lib/anchor'
 import { cn } from '../lib/cn'
 import { SPRITE_SIZE } from '../character/sprite'
 import { AttachmentChip } from './AttachmentChip'
-import { MessageList } from './MessageList'
 
 /**
  * The card beside the bubble, on the side facing the middle of the screen: a speech bubble, its
  * tail pointing at her mouth (see SpeechTail). It's anchored at the bubble's edge (bottom in a
- * bottom corner, top in a top corner), so it starts as just the text box and grows away from that
- * edge as the conversation gets longer, then scrolls. When nobody is
- * signed in, `signInPrompt` is shown instead of the chat. With `inClaudeDesktop`, it's only the
- * text box, and sending opens the question in Claude Desktop. While a page's icon is on (Apps,
- * Jira, the service desk), the page shows instead.
+ * bottom corner, top in a top corner), so it grows away from that edge as what's in it gets
+ * longer, then scrolls. It holds the text box, where questions are written and then opened in
+ * Claude Desktop; while a page's icon is on (Google apps, Mail), the page shows instead.
  */
 export function ChatBox(props: {
   corner: Corner
@@ -41,34 +30,20 @@ export function ChatBox(props: {
   scale: number
   open: boolean
   toast: ToastMessage | null
-  /** Sending hands the question to Claude Desktop instead of the chat in the panel. */
-  inClaudeDesktop: boolean
-  /** With Claude Desktop: the question (and screenshot) is sent there for the user. */
+  /** The question (and screenshot) is sent in Claude Desktop for the user, not just filled in. */
   autoSend: boolean
-  /** Replaces the text box with a page while its icon is on (the Apps list, Jira), or null. */
+  /** Replaces the text box with a page while its icon is on (Google apps, Mail), or null. */
   page: ReactNode
-  /** Replaces the chat (the JumpCloud sign-in), or null to show the chat. */
-  signInPrompt: ReactNode
-  /** A line above the text box, e.g. "Checking your sign-in…". */
+  /** A line above the text box, e.g. "Claude Desktop isn't installed". */
   banner: ReactNode
-  messages: ChatMessage[]
-  busy: boolean
   canSend: boolean
   draft: string
   attachments: Attachment[]
   onDraftChange: (text: string) => void
   onSend: () => void
-  onStop: () => void
-  onRetry: () => void
-  onCopy: (text: string) => void
   onAttachLatest: () => void
   onOpenAttachment: (attachment: Attachment) => void
   onRemoveAttachment: (attachment: Attachment) => void
-  /** Jira issue keys in the text, each offered as a chip that opens the issue. */
-  issueKeys: string[]
-  onOpenIssue: (key: string) => void
-  /** Turns the text (and screenshots) into an IT request; null without a service desk form. */
-  onReport: (() => void) | null
 }) {
   // The card's height, for the tail to stay on it however short it is.
   const card = useRef<HTMLDivElement>(null)
@@ -123,16 +98,8 @@ export function ChatBox(props: {
         </div>
       )}
 
-      {props.page ?? props.signInPrompt ?? (
+      {props.page ?? (
         <>
-          {props.messages.length > 0 && (
-            <MessageList
-              messages={props.messages}
-              onRetry={props.onRetry}
-              onCopy={props.onCopy}
-              onOpenScreenshot={props.onOpenAttachment}
-            />
-          )}
           {props.banner}
           <Composer {...props} />
         </>
@@ -228,7 +195,7 @@ function SpeechTail(props: {
   )
 }
 
-/** The text box: attached screenshots, the text, and the attach / send / stop buttons. */
+/** The text box: attached screenshots, the text, and the attach and Ask in Claude buttons. */
 function Composer(props: Parameters<typeof ChatBox>[0]) {
   const textarea = useRef<HTMLTextAreaElement>(null)
   const placedCaret = useRef(false)
@@ -253,12 +220,7 @@ function Composer(props: Parameters<typeof ChatBox>[0]) {
   }
 
   return (
-    <div
-      className={cn(
-        'shrink-0',
-        props.messages.length > 0 && 'border-t border-black/5 dark:border-white/10',
-      )}
-    >
+    <div className="shrink-0">
       {props.attachments.length > 0 && (
         <div className="flex gap-2 overflow-x-auto px-3 pt-3">
           {props.attachments.map((attachment) => (
@@ -271,30 +233,13 @@ function Composer(props: Parameters<typeof ChatBox>[0]) {
           ))}
         </div>
       )}
-      {props.inClaudeDesktop && props.attachments.length > 0 && (
+      {props.attachments.length > 0 && (
         <p className="px-3.5 pt-2 text-[11px] text-zinc-500">
           {props.attachments.length === 1 ? 'The screenshot' : 'The screenshots'}
           {props.autoSend && props.draft.trim()
             ? ' will be pasted into Claude for you.'
             : ' will be copied for you to paste into Claude with Ctrl+V.'}
         </p>
-      )}
-
-      {props.issueKeys.length > 0 && (
-        <div className="flex flex-wrap gap-1.5 px-3 pt-2.5">
-          {props.issueKeys.map((key) => (
-            <button
-              key={key}
-              type="button"
-              onClick={() => props.onOpenIssue(key)}
-              title={`Open ${key}`}
-              className="inline-flex items-center gap-1 rounded-full border border-black/10 px-2 py-0.5 text-[11px] font-medium text-zinc-700 hover:bg-zinc-100 dark:border-white/10 dark:text-zinc-200 dark:hover:bg-zinc-800"
-            >
-              <Ticket size={12} className="text-accent dark:text-accent-soft" aria-hidden />
-              Open {key}
-            </button>
-          ))}
-        </div>
       )}
 
       <textarea
@@ -321,51 +266,17 @@ function Composer(props: Parameters<typeof ChatBox>[0]) {
           <Paperclip size={14} aria-hidden />
           Attach screenshot
         </button>
-        {props.onReport && (
-          <button
-            type="button"
-            onClick={props.onReport}
-            title="Report a problem to IT, with this text and screenshot"
-            className="inline-flex items-center gap-1.5 rounded-lg px-2 py-1 text-xs font-medium text-zinc-600 hover:bg-zinc-100 hover:text-zinc-900 dark:text-zinc-300 dark:hover:bg-zinc-800 dark:hover:text-white"
-          >
-            <LifeBuoy size={14} aria-hidden />
-            Report to IT
-          </button>
-        )}
         <span className="flex-1" />
-        {props.busy ? (
-          <button
-            type="button"
-            onClick={props.onStop}
-            aria-label="Stop"
-            title="Stop"
-            className="grid size-8 place-items-center rounded-full bg-zinc-900 text-white hover:bg-zinc-700 dark:bg-white dark:text-zinc-900"
-          >
-            <Square size={12} fill="currentColor" aria-hidden />
-          </button>
-        ) : props.inClaudeDesktop ? (
-          <button
-            type="button"
-            onClick={props.onSend}
-            disabled={!props.canSend}
-            title={props.autoSend ? 'Send in Claude (Enter)' : 'Open in Claude (Enter)'}
-            className="inline-flex h-8 items-center gap-1 rounded-full bg-accent pr-2.5 pl-3 text-xs font-medium text-white disabled:opacity-40"
-          >
-            Ask in Claude
-            <ArrowUpRight size={14} aria-hidden />
-          </button>
-        ) : (
-          <button
-            type="button"
-            onClick={props.onSend}
-            disabled={!props.canSend}
-            aria-label="Send"
-            title="Send (Enter)"
-            className="grid size-8 place-items-center rounded-full bg-accent text-white disabled:opacity-40"
-          >
-            <ArrowUp size={16} aria-hidden />
-          </button>
-        )}
+        <button
+          type="button"
+          onClick={props.onSend}
+          disabled={!props.canSend}
+          title={props.autoSend ? 'Send in Claude (Enter)' : 'Open in Claude (Enter)'}
+          className="inline-flex h-8 items-center gap-1 rounded-full bg-accent pr-2.5 pl-3 text-xs font-medium text-white disabled:opacity-40"
+        >
+          Ask in Claude
+          <ArrowUpRight size={14} aria-hidden />
+        </button>
       </div>
     </div>
   )

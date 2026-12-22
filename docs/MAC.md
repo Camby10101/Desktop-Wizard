@@ -8,7 +8,7 @@ feature stands on a Mac, and what's still to do.
 Windows and macOS share one codebase on one branch (`main`), not a branch or a folder each:
 
 - **Most of the app is the same on both.** The character, her habits and animations, the panel,
-  the chat, Jira, the service desk, the Apps list, spells, the screen saver, settings: all of it is
+  asking Claude, Mail, the Google apps, spells, the screen saver, settings: all of it is
   web code and Node code that Electron runs the same way on Windows and macOS. Copying it into a
   `windows/` and a `mac/` folder, or keeping it on two branches, would mean making every change
   twice, and the two would drift apart within weeks.
@@ -34,21 +34,21 @@ Windows and macOS share one codebase on one branch (`main`), not a branch or a f
 
 ## Where each feature stands
 
-| Feature                                                  | Windows                    | macOS                                                                                                                                          |
-| -------------------------------------------------------- | -------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
-| Her, her habits, walking, dragging, throwing, petting    | yes                        | yes (shared code); she stands on the screen's work area, above the Dock                                                                        |
-| The panel, chat, Apps, Jira, service desk, notifications | yes                        | yes (shared code)                                                                                                                              |
-| Spells, the screen saver, the familiar, her battle       | yes                        | yes (shared code); the screen saver covers every Space                                                                                         |
-| Kept on top of other windows, off the taskbar / Dock     | toolbar windows            | on every Space and over full-screen apps; no Dock icon (`LSUIElement`)                                                                         |
-| Start at login                                           | Start with Windows         | Open at login (Electron's login item)                                                                                                          |
-| Screenshots                                              | yes                        | yes, once the user allows **Screen Recording** for Desktop Wizard (System Settings → Privacy & Security)                                       |
-| Questions to Claude Desktop                              | filled in and sent         | filled in (the `claude://` link); the user presses Return                                                                                      |
-| Taskbar tricks, peeking round windows, portals           | yes (UI Automation)        | not yet: needs a Mac version of the shell probe                                                                                                |
-| Hide in full-screen apps                                 | yes                        | not yet (same probe); she stays over full-screen apps                                                                                          |
-| Check for updates                                        | yes (the signed installer) | yes: the release's `-mac.zip`, checked against the release key, replaces the app and opens it                                                  |
-| Uninstall from Settings                                  | yes                        | yes: moves the app to the Bin                                                                                                                  |
-| Signed                                                   | the release key (updates)  | ad hoc (Apple silicon only runs signed apps), not by Apple: macOS asks to allow it the first time; updates are checked against the release key |
-| Built for each release                                   | `npm run dist`, on the PC  | GitHub Actions, on one of GitHub's Macs, attached to the release                                                                               |
+| Feature                                                 | Windows                    | macOS                                                                                                                                          |
+| ------------------------------------------------------- | -------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
+| Her, her habits, walking, dragging, throwing, petting   | yes                        | yes (shared code); she stands on the screen's work area, above the Dock                                                                        |
+| The panel: Ask Claude, Mail, Google apps, new-mail news | yes                        | yes (shared code)                                                                                                                              |
+| Spells, the screen saver, the familiar, her battle      | yes                        | yes (shared code); the screen saver covers every Space                                                                                         |
+| Kept on top of other windows, off the taskbar / Dock    | toolbar windows            | on every Space and over full-screen apps; no Dock icon (`LSUIElement`)                                                                         |
+| Start at login                                          | Start with Windows         | Open at login (Electron's login item)                                                                                                          |
+| Screenshots                                             | yes                        | yes, once the user allows **Screen Recording** for Desktop Wizard (System Settings → Privacy & Security)                                       |
+| Questions to Claude Desktop                             | filled in and sent         | filled in (the `claude://` link); the user presses Return                                                                                      |
+| Taskbar tricks, peeking round windows, portals          | yes (UI Automation)        | not yet: needs a Mac version of the shell probe                                                                                                |
+| Hide in full-screen apps                                | yes                        | not yet (same probe); she stays over full-screen apps                                                                                          |
+| Check for updates                                       | yes (the signed installer) | yes: the release's `-mac.zip`, checked against the release key, replaces the app and opens it                                                  |
+| Uninstall from Settings                                 | yes                        | yes: moves the app to the Bin                                                                                                                  |
+| Signed                                                  | the release key (updates)  | ad hoc (Apple silicon only runs signed apps), not by Apple: macOS asks to allow it the first time; updates are checked against the release key |
+| Built for each release                                  | `npm run dist`, on the PC  | GitHub Actions, on one of GitHub's Macs, attached to the release                                                                               |
 
 ## Installing it on a Mac
 
@@ -81,7 +81,7 @@ What to look at first on a Mac, which couldn't be checked from Windows:
 - Clicking her opens the panel, and typing in it works (no Dock icon can change how the focus
   moves on a Mac).
 - Dragging and throwing her, between two screens too.
-- The menu-bar icon (the tray): the company's icon in colour for now; Mac menu-bar icons are
+- The menu-bar icon (the tray): her hat, in colour for now; Mac menu-bar icons are
   usually a single-colour "template" image.
 - The screen saver over every screen, and waking it.
 - Check for updates, from one release to the next.

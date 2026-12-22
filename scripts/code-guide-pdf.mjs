@@ -24,16 +24,12 @@ const PAGES = [
   'CODE_GUIDE.md',
   '1-shared-and-preload.md',
   '2-main-startup.md',
-  '3-sign-in.md',
-  '4-claude.md',
-  '5-bubble.md',
-  '6-drafts-and-screenshots.md',
-  '7-renderer-pages.md',
-  '8-renderer-components.md',
-  '9-claude-desktop.md',
-  '10-apps.md',
-  '11-atlassian.md',
-  '12-atlassian-pages.md',
+  '3-google.md',
+  '4-bubble.md',
+  '5-drafts-and-screenshots.md',
+  '6-renderer-pages.md',
+  '7-renderer-components.md',
+  '8-claude-desktop.md',
 ]
 /** Code blocks up to this many lines are kept on one sheet; longer ones may break across sheets. */
 const KEEP_TOGETHER_LINES = 45
@@ -124,7 +120,7 @@ function contents() {
 }
 
 function html() {
-  const logo = readFileSync(join(ROOT, 'tenants', 'morse-micro', 'logo.png')).toString('base64')
+  const logo = readFileSync(join(ROOT, 'tenants', 'desktop-wizard', 'icon.png')).toString('base64')
   const highlight = readFileSync(
     join(ROOT, 'node_modules', 'highlight.js', 'styles', 'github.css'),
     'utf8',
@@ -140,7 +136,7 @@ function html() {
   <img src="data:image/png;base64,${logo}" alt="">
   <h1 class="title">Desktop Wizard</h1>
   <p class="subtitle">Code Guide</p>
-  <p class="meta">Morse Micro · ${date}</p>
+  <p class="meta">${date}</p>
   <p class="intro">How the app fits together, and the actual code of every function and method with an
   explanation. Each part starts on a new page; links within the guide jump to the right place, and
   each code block's caption links to its lines on GitHub.</p>

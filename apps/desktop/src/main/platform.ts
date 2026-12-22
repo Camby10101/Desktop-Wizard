@@ -18,8 +18,17 @@ export const OS: OsName = osOf(process.platform)
 /** What works on it, and what things are called there. */
 export const FEATURES: OsFeatures = OS_FEATURES[OS]
 
-/** The app's ID: Windows knows the install by it (and shows it on notifications). */
-const APP_ID = 'com.morsemicro.desktopassist'
+/**
+ * The app's ID: Windows knows the install by it (and shows it on notifications). The same as
+ * electron-builder.cjs's `appId`.
+ */
+const APP_ID = 'com.desktopwizard.app'
+
+/**
+ * The installer's product name (electron-builder.cjs): its data folder, its .exe and its uninstaller
+ * are named after it.
+ */
+export const PRODUCT_NAME = 'Desktop Wizard'
 
 /**
  * Sets the app up for its OS before any window opens. On Windows, its ID (for notifications and

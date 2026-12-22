@@ -22,7 +22,7 @@ the preload script gives it `window.assist` instead, an object of plain function
 `window.assist.bubbleClick()` and `window.assist.onPoseChanged(callback)`.
 
 > **Security**
-> If a page could use Node, any text it displayed (a Jira comment, Claude's reply) that managed to
+> If a page could use Node, any text it displayed (an email from a stranger, say) that managed to
 > run as script could read files or start programs. Sandboxed pages with a fixed bridge can only
 > ask the main process for the handful of things it offers, and the main process checks every
 > request (section 15).
@@ -154,17 +154,19 @@ DIPs, so she's the same size to the eye on every screen.
 
 ## 11. Sign-ins, secrets and signatures
 
-- **OAuth / OpenID Connect** is how a desktop app gets permission to act for someone without ever
-  seeing their password. The app opens the sign-in page in the browser; the person signs in there;
-  the browser is sent back to a tiny web server the app runs on `127.0.0.1` (this PC only) with a
+- **OAuth 2.0** is how a desktop app gets permission to act for someone without ever seeing their
+  password. The app opens Google's sign-in page in the browser; the person signs in there and
+  agrees to what the app asks for (its **scopes**: here, who they are, and reading their mail); the
+  browser is sent back to a tiny web server the app runs on `127.0.0.1` (this PC only) with a
   one-time **code**, and the app swaps the code for **tokens**. **PKCE** makes a stolen code
-  useless: the app sends a hash of a secret at the start and the secret itself at the end.
-- An **ID token** is a signed statement of who someone is; a **refresh token** is a long-lived
-  "stay signed in" pass that gets new ones. They're saved encrypted with Windows' **DPAPI**
-  (through Electron's `safeStorage`), which only the signed-in Windows user can decrypt.
-- **MCP** (Model Context Protocol) is a standard way for a program to call another service's
-  **tools**. JumpCloud and Atlassian each run an MCP server; the Apps list calls JumpCloud's
-  `list_applications`, and the Jira page calls Atlassian's search tools.
+  useless: the app sends a hash of a secret at the start and the secret itself at the end. A
+  **state**, made up afresh for each sign-in, has to come back unchanged, so the app only finishes
+  the sign-in it started itself.
+- An **access token** is a short-lived pass (about an hour) sent with each request to Gmail; a
+  **refresh token** is a long-lived "stay signed in" pass that gets new ones; an **ID token**
+  (from **OpenID Connect**, the "who is this?" layer on top of OAuth) says who signed in. The
+  refresh token is saved encrypted with Windows' **DPAPI** (through Electron's `safeStorage`),
+  which only the signed-in Windows user can decrypt; the access token is only ever kept in memory.
 - A **hash** (SHA-256 here) is a fingerprint of a file: change one byte and it changes completely.
   A **signature** (Ed25519 here) proves who made something: only the holder of the private key can
   sign, and anyone with the public key can check. Updates are installed only if both match.

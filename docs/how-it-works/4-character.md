@@ -178,8 +178,8 @@ neither knows nor cares whether that's juggling icons or waving through a portal
 ### Reacting
 
 - **`react(pose)`** plays a reaction once, with the panel open or closed (but not while she's
-  carried, falling or asleep). Petting uses it, and the Jira checks use it for `scroll` when there's
-  news.
+  carried, falling or asleep). Petting uses it, and the inbox checks use it for `scroll` when new
+  mail comes in (section 21).
 - **`watchPointer()`** runs every 50 ms while she stands about, keeps the last 1.2 seconds of pointer
   positions, and asks `pointerReaction()` (section 17) whether they zipped past her or wiggled near
   her. She answers 60% of the time, then not again for 45 seconds.
@@ -370,13 +370,43 @@ she stands, her size, the accent colour, the moment it began), and closes it whe
 page then draws and moves everything itself. Casting a spell again replaces the window; clicking her
 stops her vision, and the explosion is called off if she stops chanting.
 
+Her vision's window (`visionBounds()`) is a column from the top of her screen's work area down to
+her feet, two and a half times as wide as her window and centred on her. It's told her size, where
+her middle is across it, and the moment the vision began; `VisionView` draws the light and the
+hero who comes down it (section 25), keeping in step with her own `vision` pose from
+the same timetable, `VISION` in `shared/character.ts`, so she looks up as the hero arrives.
+
 #### `screenSaver.ts`
 
 `ScreenSaver.start()` opens a window over the whole of every screen, at the `'screen-saver'` level so
 it covers the taskbar too, with the sunset on her screen and falling stars on the others. Each page
-fades to white, then into its scene. Moving the mouse, a click, a key, or the window losing the
-focus calls `wakeFrom(senderId)`; it listens only to its own windows, tells every page to fade away,
-closes them 0.8 seconds later, and calls `BubbleController.wake()`.
+fades to white, then into its scene. Moving the mouse on purpose, a click, a key, or the window
+losing the focus makes the page call `screensaver.wake()`, which reaches `wakeFrom(senderId)`; it
+listens only to its own windows, tells every page to fade away, closes them 0.8 seconds later, and
+calls `BubbleController.wake()`.
+
+Moving the mouse "on purpose" is the subtle part. A screen saver that wakes at the first twitch is
+woken by a bump of the desk, so each page asks `pointerWaker()` (in `shared/screenSaver.ts`) about
+every move:
+
+```ts
+export function pointerWaker(
+  limits: { wakeMove: number; restMs: number } = SCREEN_SAVER,
+): (x: number, y: number, now: number) => boolean {
+  let rest: { x: number; y: number } | null = null
+  let last = 0
+  return (x, y, now) => {
+    if (!rest || now - last > limits.restMs) rest = { x, y }
+    last = now
+    return Math.hypot(x - rest.x, y - rest.y) > limits.wakeMove
+  }
+}
+```
+
+It wakes only once the pointer is more than 30 DIPs (`wakeMove`) from where it last came to rest.
+A move more than half a second (`restMs`) after the one before starts afresh from where the pointer
+is, so a bump that nudges it 20 DIPs and stops, then another, never adds up to a wake; sliding the
+mouse across the desk does, in a fraction of a second.
 
 The scenes are drawn by `lib/screensaver/` on a small canvas, about 360 pixels high, scaled up
 into chunky pixels. The sunset is painted back to front each frame: the sky, the stars coming out,
@@ -610,3 +640,4 @@ monster's parts as a function of its action (`walk`, `idle`, `windup`, `attack`,
 `tumble`) and how far through it is, sculpted once as the battle starts. A face is pixels laid over
 the head or body, shown only where that part is nearest (so an arm in front hides it) and only while
 the monster faces us. `lib/battle/effects.ts` paints the blows, her shield and bolts, and the bursts.
+The same sculpting makes the heroes of her vision (section 25).

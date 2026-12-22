@@ -1,5 +1,12 @@
 # Desktop Wizard: Plan & Tech Stack
 
+> **History.** This is the plan the app was built from, for the Morse Micro edition (JumpCloud
+> sign-in, the JumpCloud apps list, Jira, the IT service desk, the built-in chat). That edition is
+> kept on the `morse-micro` branch. The edition on `main` is for anyone: Google sign-in, a
+> read-only Gmail page and Google's apps take the place of the Morse Micro parts, and the
+> character, spells and screen saver are as described here. See the
+> [README](../README.md) for what's in it now.
+
 Status: **Milestones 0 (Foundation), 1 (Chat with Claude), 2.1 (bubble fixes), 3 (JumpCloud
 sign-in), 4 (logos, favourites, service desk, light/dark, the bubble-click fix) and 5 (the
 app-opening spinner; Jira and the service desk), its fixes 5.1 and 5.2 (the bubble kept in front;

@@ -75,7 +75,7 @@ function makeKey() {
 }
 
 function signRelease() {
-  const tenantName = process.env.TENANT ?? 'morse-micro'
+  const tenantName = process.env.TENANT ?? 'desktop-wizard'
   const tenant = JSON.parse(readFileSync(join(ROOT, 'tenants', tenantName, 'tenant.json'), 'utf8'))
   if (!tenant.updates) {
     console.log(`${tenantName} doesn't update from GitHub: nothing to sign.`)

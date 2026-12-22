@@ -1,48 +1,8 @@
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { WorkloadIdentityError } from '@anthropic-ai/sdk/lib/credentials/types'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { summarizeIdToken } from '../src/main/auth/idToken'
 import { createLog, describe as describeDetail } from '../src/main/log'
-
-const part = (value: object) => Buffer.from(JSON.stringify(value)).toString('base64url')
-
-describe('summarizeIdToken', () => {
-  it('reports the header and the claims a federation rule checks, not the token', () => {
-    const jwt = [
-      part({ alg: 'RS256', kid: 'key-1' }),
-      part({
-        iss: 'https://oauth.id.jumpcloud.com/',
-        aud: ['client-1'],
-        sub: 'user-1',
-        email: 'ada@example.com',
-        iat: 1_000,
-        exp: 4_600,
-        jti: 'x',
-      }),
-      'signature',
-    ].join('.')
-    expect(summarizeIdToken(jwt)).toEqual({
-      alg: 'RS256',
-      kid: 'key-1',
-      iss: 'https://oauth.id.jumpcloud.com/',
-      aud: ['client-1'],
-      sub: 'user-1',
-      email: 'ada@example.com',
-      issuedAt: '1970-01-01T00:16:40.000Z',
-      expiresAt: '1970-01-01T01:16:40.000Z',
-      lifetimeSeconds: 3600,
-      hasJti: true,
-      claims: ['aud', 'email', 'exp', 'iat', 'iss', 'jti', 'sub'],
-    })
-    expect(JSON.stringify(summarizeIdToken(jwt))).not.toContain('signature')
-  })
-
-  it('says when it is not a JWT', () => {
-    expect(summarizeIdToken('nonsense')).toEqual({ error: 'not a JWT' })
-  })
-})
 
 describe('log', () => {
   let dir: string
@@ -56,12 +16,11 @@ describe('log', () => {
   })
 
   it('describes errors with their status, request ID and body', () => {
-    const error = new WorkloadIdentityError(
-      'Token exchange failed',
-      401,
-      'Authentication failed',
-      'req_1',
-    )
+    const error = Object.assign(new Error('Token exchange failed'), {
+      status: 401,
+      requestID: 'req_1',
+      body: 'Authentication failed',
+    })
     expect(describeDetail(error)).toContain('"status":401')
     expect(describeDetail(error)).toContain('"requestId":"req_1"')
     expect(describeDetail(error)).toContain('Authentication failed')

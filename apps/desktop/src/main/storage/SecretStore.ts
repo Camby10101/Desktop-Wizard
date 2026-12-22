@@ -10,7 +10,7 @@ export interface Encryptor {
 
 /**
  * Keeps one secret in a file, encrypted so only the signed-in Windows user can read it. Used for
- * the JumpCloud sign-in (its refresh token), which never leaves the main process.
+ * the Google sign-in (its refresh token), which never leaves the main process.
  */
 export class SecretStore {
   constructor(

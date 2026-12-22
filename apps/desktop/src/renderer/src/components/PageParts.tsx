@@ -1,9 +1,9 @@
 import { LoaderCircle, LogIn, type LucideIcon } from 'lucide-react'
 import type { ReactNode } from 'react'
-import type { AtlassianState, IssueStatus } from '@shared/types'
+import type { GoogleState } from '@shared/types'
 import { cn } from '../lib/cn'
 
-// Pieces shared by the pages that replace the text box (Jira, the service desk).
+// Pieces shared by the pages that replace the text box (the Google apps, Mail).
 
 /** A page's title row: its icon and name, then tabs or buttons. */
 export function PageHeader(props: { icon: LucideIcon; title: string; children?: ReactNode }) {
@@ -17,45 +17,7 @@ export function PageHeader(props: { icon: LucideIcon; title: string; children?: 
   )
 }
 
-/** A row of tabs; `badges` puts a count beside a tab's name. */
-export function Tabs<T extends string>(props: {
-  tabs: { id: T; label: string }[]
-  current: T
-  badges?: Partial<Record<T, number>>
-  onChange: (tab: T) => void
-}) {
-  return (
-    <div role="tablist" className="flex gap-1 rounded-lg bg-zinc-100 p-0.5 dark:bg-zinc-800">
-      {props.tabs.map((tab) => {
-        const badge = props.badges?.[tab.id] ?? 0
-        return (
-          <button
-            key={tab.id}
-            type="button"
-            role="tab"
-            aria-selected={tab.id === props.current}
-            onClick={() => props.onChange(tab.id)}
-            className={cn(
-              'inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-xs font-medium',
-              tab.id === props.current
-                ? 'bg-white text-zinc-900 shadow-sm dark:bg-zinc-700 dark:text-white'
-                : 'text-zinc-500 hover:text-zinc-800 dark:text-zinc-400 dark:hover:text-zinc-200',
-            )}
-          >
-            {tab.label}
-            {badge > 0 && (
-              <span className="rounded-full bg-accent px-1.5 text-[10px] leading-4 text-white">
-                {badge}
-              </span>
-            )}
-          </button>
-        )
-      })}
-    </div>
-  )
-}
-
-/** A small round button with just an icon (Refresh, Back, Open in Jira). */
+/** A small round button with just an icon (Refresh, Back, Open in Gmail). */
 export function IconButton(props: {
   icon: LucideIcon
   label: string
@@ -75,27 +37,6 @@ export function IconButton(props: {
     >
       <Icon size={13} className={cn(props.spinning && 'animate-spin')} aria-hidden />
     </button>
-  )
-}
-
-const STATUS_COLOURS: Record<IssueStatus['category'], string> = {
-  new: 'bg-zinc-200 text-zinc-700 dark:bg-zinc-700 dark:text-zinc-200',
-  indeterminate: 'bg-blue-100 text-blue-800 dark:bg-blue-950 dark:text-blue-200',
-  done: 'bg-green-100 text-green-800 dark:bg-green-950 dark:text-green-200',
-}
-
-/** An issue's status, coloured like Jira colours it. */
-export function StatusPill({ status }: { status: IssueStatus }) {
-  return (
-    <span
-      className={cn(
-        'inline-block max-w-32 shrink-0 truncate rounded px-1.5 py-px text-[10px] font-semibold uppercase',
-        STATUS_COLOURS[status.category],
-      )}
-      title={status.name}
-    >
-      {status.name}
-    </span>
   )
 }
 
@@ -124,53 +65,53 @@ export function TextButton(props: { onClick: () => void; children: ReactNode }) 
 }
 
 /**
- * Connecting to Atlassian, in place of a page's content until it's connected: the button that
- * starts it in the browser, waiting for the browser, or what went wrong.
+ * Signing in with Google, in place of a page's content until someone is: the button that starts it
+ * in the browser, waiting for the browser, or why it can't be done.
  */
-export function AtlassianConnect(props: {
-  state: AtlassianState
+export function GoogleSignIn(props: {
+  state: GoogleState
   appName: string
-  /** What connecting shows, e.g. "who assigned you issues or mentioned you". */
+  /** What signing in is for, e.g. "to see your Gmail inbox here". */
   purpose: string
 }) {
   const { state } = props
-  if (state.status === 'loading') return <Note spinner>Connecting to Atlassian…</Note>
+  if (state.status === 'loading') return <Note spinner>Checking your Google sign-in…</Note>
+  if (state.status === 'not-set-up') {
+    return (
+      <Note>
+        Signing in with Google isn’t set up in this copy of {props.appName}: it needs a Google
+        client ID in its settings (docs/GOOGLE_SETUP.md says how).
+      </Note>
+    )
+  }
   if (state.status === 'signing-in') {
     return (
       <Note
         spinner
         action={
-          <TextButton onClick={() => void window.assist.atlassian.cancelSignIn()}>
-            Cancel
-          </TextButton>
+          <TextButton onClick={() => void window.assist.google.cancelSignIn()}>Cancel</TextButton>
         }
       >
-        Finish connecting in your browser…
+        Finish signing in in your browser…
       </Note>
     )
   }
-  if (state.status === 'error') {
-    return (
-      <Note
-        action={<TextButton onClick={() => void window.assist.atlassian.retry()}>Retry</TextButton>}
-      >
-        {state.message}
-      </Note>
-    )
-  }
-  if (state.status !== 'sign-in') return null
+  const again = state.status === 'signed-in' && !state.canReadMail
   return (
     <div className="space-y-2 px-3.5 pb-3">
       <p className="text-xs text-zinc-500">
-        {state.message ??
-          `Connect ${props.appName} to Atlassian once to see ${props.purpose}. You'll sign in with your work account in your browser.`}
+        {again
+          ? `You didn’t let ${props.appName} read your email when you signed in. Sign in again and tick “Read your email” ${props.purpose}.`
+          : state.status === 'signed-out' && state.message
+            ? state.message
+            : `Sign in with Google ${props.purpose}. ${props.appName} only ever reads your mail: it can’t send, change or delete anything.`}
       </p>
       <button
         type="button"
-        onClick={() => void window.assist.atlassian.signIn()}
+        onClick={() => void window.assist.google.signIn()}
         className="inline-flex items-center gap-1.5 rounded-lg bg-accent px-3 py-1.5 text-xs font-medium text-white"
       >
-        <LogIn size={13} aria-hidden /> Connect to Atlassian
+        <LogIn size={13} aria-hidden /> {again ? 'Sign in again' : 'Sign in with Google'}
       </button>
     </div>
   )

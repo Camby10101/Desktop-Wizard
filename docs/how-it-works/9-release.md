@@ -4,7 +4,12 @@ The last piece is how the code becomes an installer, and how each copy of the ap
 installs the next one. `docs/RELEASING.md` has the step-by-step checklist; this part explains what
 each step does.
 
-## 36. The overall flow
+Updating needs an edition with `updates` in its `tenant.json`: the public GitHub repository its
+releases go to, and the release key's public half. The general edition has none yet. Until it has,
+`npm run dist` still builds the installer but has nothing to sign (the signing step says so and
+stops), `npm run release` refuses, and Settings doesn't offer Check for updates.
+
+## 37. The overall flow
 
 ```figure
 release
@@ -23,22 +28,22 @@ release
    with a GitHub token in `GITHUB_TOKEN`. It checks the `.sig` is the release key's for this version
    and installer, creates the release tagged with the version (no `v`) on `main`, attaches the `.exe` and the
    `.exe.sig`, and checks they're there. From then on, every copy's Check for updates finds it
-   (section 33).
+   (section 34).
 
 5. **The Mac build**: publishing the release starts `.github/workflows/mac.yml` on GitHub Actions,
    which builds the Mac app on one of GitHub's Macs (`npm run dist:mac`) and attaches its `.dmg` and
    `.zip` to the release. Run `npm run release` again once it's done: it signs the Mac zip with the
    release key on the PC, so Mac copies take it as an update too (docs/MAC.md).
 
-## 37. electron-vite: building the app
+## 38. electron-vite: building the app
 
 `electron.vite.config.ts` builds the three parts separately: the main process and the preload for
 Node, the pages for Chromium (with React and Tailwind). It defines two import shortcuts used
 everywhere, `@shared` for `src/shared` and `@tenant` for `tenants/<TENANT>`, so the build bakes in
-exactly one tenant, chosen by the `TENANT` environment variable (`morse-micro` if it isn't set).
+exactly one tenant, chosen by the `TENANT` environment variable (`desktop-wizard` if it isn't set).
 `npm run dev` runs the same build in watch mode, reloading the pages as you save.
 
-## 38. electron-builder: the installer
+## 39. electron-builder: the installer
 
 `electron-builder.cjs` packs `out/` into a per-user, one-click NSIS installer,
 `Desktop Wizard-Setup-<version>.exe`, with the tenant's `icon.png` as the program's icon. It keeps
@@ -62,11 +67,14 @@ electronFuses: {
 > afterwards. Together with `debugging.ts`'s refusal to start (section 22), another program on the PC
 > can't turn the installed app into a tool for running its own code with the user's sign-ins.
 
-The app ID, `com.morsemicro.desktopassist`, and the install folder keep the app's old name: changing
-them would make Windows treat a new version as a different app, and updates would install beside the
-old copy instead of over it.
+Windows knows an installed app by its **app ID**, `com.desktopwizard.app` (`appId`, which
+`platform.ts` repeats for notifications), and the installer puts it in a folder named after the
+package, `desktop-wizard`; its data goes in `%APPDATA%\Desktop Wizard`. None of these may change
+once copies are out: Windows would treat the next version as a different app, and it would install
+beside the old copy instead of over it. (The company edition on the `morse-micro` branch has an ID
+of its own, so the two never update each other.)
 
-## 39. Signing and publishing
+## 40. Signing and publishing
 
 #### `scripts/release-signing.mjs`
 
@@ -90,7 +98,9 @@ key. `npm run release:key` refuses to replace an existing key: copies trust only
 #### `scripts/publish-installer.mjs`
 
 Copies the new installer and its signature into `installer/windows/`, removing older ones, and stops (copying
-nothing) if the installer is 100 MB or more, which GitHub would refuse.
+nothing) if the installer is 100 MB or more, which GitHub would refuse. An edition with no `updates`
+in its `tenant.json` isn't signed (`release-signing.mjs sign` says there's nothing to sign), so only
+its installer is copied.
 
 > **Why it's built this way**
 > The signature is checked against a key that lives only on the PC that builds releases, not against

@@ -3,13 +3,14 @@
 [← Code Guide](CODE_GUIDE.md)
 
 The app runs as two kinds of process: the **main process** (Node.js, which owns the windows,
-files, sign-in and Claude) and a **renderer** for each window (Chromium, which draws the React
-UI). They talk over **IPC** (inter-process communication): one side sends a message on a named
-_channel_ and the other side listens on it. `src/shared` holds the TypeScript both sides must
-agree on (window sizes, the character's poses and spells, the screen saver's timings, action names,
-data shapes and the list of channels), imported as
-`@shared/...` and bundled into each part. `src/preload/index.ts` is the small script that turns
-that list of channels into `window.assist`, the only way a page can reach the main process.
+files, the Google sign-in and Gmail, and handing questions to Claude Desktop) and a **renderer**
+for each window (Chromium, which draws the React UI). They talk over **IPC** (inter-process
+communication): one side sends a message on a named _channel_ and the other side listens on it.
+`src/shared` holds the TypeScript both sides must agree on (window sizes, the character's poses
+and spells, the screen saver's timings, action names, Google's apps, data shapes and the list of
+channels), imported as `@shared/...` and bundled into each part. `src/preload/index.ts` is the
+small script that turns that list of channels into `window.assist`, the only way a page can reach
+the main process.
 
 ## `src/shared/geometry.ts`: sizes and positions
 
@@ -90,8 +91,9 @@ export const isTopCorner = (corner: Corner): boolean => corner.startsWith('top')
 `Corner` is a _union of string literals_: a value of this type can only be one of those four
 strings, and TypeScript rejects anything else at compile time. As the comment says, the
 character lives near one of the two bottom corners, standing on the taskbar, so in practice the
-corner is always `bottom-left` or `bottom-right` (the logo bubble it replaced could rest in any
-of the four); the panel's layout still handles all four. Everything else opens toward the middle of the screen from the corner. The two helpers
+corner is always `bottom-left` or `bottom-right` (the round bubble she replaced could rest in any
+of the four); the panel's layout still handles all four. Everything else opens toward the middle
+of the screen from the corner. The two helpers
 answer "which side is the bubble on?", which is all the layout code needs in order to mirror
 itself.
 
@@ -153,8 +155,8 @@ scales them.
 - `edgeMargin: 16`: as the comment says, how far the character stands from the side of the work
   area when it's right in its corner (`restPosition()` in `src/main/bubble/layout.ts`).
 - `bubbleSize: 80`: the bubble's box, which positions are measured from. It started as the size of
-  the round logo (56); at 80, the box and its padding make a window 96 DIPs wide, the width of the
-  character's pixel grid, so at her usual size each of her pixels is one DIP.
+  the round bubble she replaced (56); at 80, the box and its padding make a window 96 DIPs wide,
+  the width of the character's pixel grid, so at her usual size each of her pixels is one DIP.
 - `bubblePad: 8`: the bubble's window is this much bigger than the box on every side. As the
   comment says, the character is drawn across the whole window, and `restPosition()` uses
   `bubblePad` to put the window's bottom edge, where the character's feet are, on the taskbar.
@@ -224,8 +226,8 @@ The sizes she comes in, and the one she starts at.
   times as big (6). `as const` keeps the exact numbers, and makes the list read-only. Each one keeps
   the bubble's measurements whole numbers of DIPs (at 0.75 the box is 60, its padding 6 and its
   window 72), so the window never lands between two pixels. Size in the settings menu
-  (`SizeControl.tsx`) steps through this list, `registerIpc()` in `src/main/ipc.ts` refuses any other number, and
-  `snapSize()` below rounds anything else to one of these.
+  (`SizeControl.tsx`) steps through this list, `registerIpc()` in `src/main/ipc.ts` refuses any
+  other number, and `snapSize()` below rounds anything else to one of these.
 - `DEFAULT_SIZE = 1`: her usual size, used until the user picks another. It is also the default
   for every `scale` parameter below, so code that doesn't care about her size (or a test) can
   leave it out.
@@ -358,8 +360,8 @@ export function panelLayout(scale: number = DEFAULT_SIZE): PanelLayout {
 
 <!-- /code -->
 
-Where the parts of the panel (the action icons, the chat card, and the settings and spells menus) sit
-inside the panel window, for her size. The panel window and the bubble window share one corner:
+Where the parts of the panel (the action icons, the chat card, and the settings and spells menus)
+sit inside the panel window, for her size. The panel window and the bubble window share one corner:
 in the bottom-right of the screen, their bottom-right corners are in the same place
 (`panelWindowBounds()` in `src/main/bubble/layout.ts`). Every offset here is measured from that
 shared corner: `X` across, `Y` away from the screen edge (upward in a bottom corner, downward in a
@@ -433,8 +435,8 @@ Two small sums over the icon stack.
 - `panelLayout(scale).actionsY + index * (UI.actionSize + UI.actionGap)`: icon `index` (0 is
   nearest the bubble) starts this far from the bubble's edge of the window, at her size `scale`
   (her usual size if left out). `PanelView.tsx` passes `actionOffset(settingsIndex, scale)` to
-  `SettingsMenu` as its `offset`, and `actionOffset(spellsIndex, scale)` to `SpellsMenu`, so each menu
-  lines up with its icon wherever the tenant put it in its list.
+  `SettingsMenu` as its `offset`, and `actionOffset(spellsIndex, scale)` to `SpellsMenu`, so each
+  menu lines up with its icon wherever the tenant put it in its list.
 
 ### `panelWindowSize()`
 
@@ -468,11 +470,11 @@ The numbers below are at her usual size:
 - `const layout = panelLayout(scale)`: the offsets for her size (see above).
 - `layout.chatX + UI.panelWidth + UI.shadowPad`: 100 + 400 + 16 = 516 wide.
 - `Math.max(`: the height is whichever reaches further from the screen edge: the chat card at
-  full height plus room for a toast (8 + 520 + 40 = 568), or the icon stack. With Morse Micro's
-  seven icons the stack is 7 × 40 + 6 × 8 = 328 long and ends at 100 + 328 = 428, so the card
-  decides and the window is 584 tall. At her usual size the stack only matters with 10 or more
-  icons. The bigger she is, the sooner it does: at twice her size, nine icons would end at
-  188 + 424 = 612, beyond the card's 16 + 520 + 40 = 576. Morse Micro's seven end at
+  full height plus room for a toast (8 + 520 + 40 = 568), or the icon stack. With the
+  `desktop-wizard` tenant's seven icons the stack is 7 × 40 + 6 × 8 = 328 long and ends at
+  100 + 328 = 428, so the card decides and the window is 584 tall. At her usual size the stack only
+  matters with 10 or more icons. The bigger she is, the sooner it does: at twice her size, nine
+  icons would end at 188 + 424 = 612, beyond the card's 16 + 520 + 40 = 576. Seven end at
   188 + 328 = 516, so the card still decides, and the window is 592 tall (and 188 + 400 + 16 = 604
   wide).
 
@@ -572,8 +574,8 @@ const HABIT_LIST = {
   /** A sip of tea. */
   sip: { ms: 3200, kind: 'everyday' },
   /**
-   * A light shines down from above and brings the company's logo down to her; she looks up at it
-   * in wonder for a moment, then it rises away again (see VISION).
+   * A light shines down from above and brings a gacha-style hero down to her; she looks up at
+   * them in wonder for a moment, then they rise away again (see VISION).
    */
   vision: { ms: 8600, kind: 'charm', weight: 0.2 },
   /** Holds her robe out at the sides and dips in a little curtsy, smiling. */
@@ -734,12 +736,13 @@ export const isFidget = (pose: Pose): pose is Fidget =>
 - `HABIT_LIST`: the 41 things she does now and then once she's been left alone a while, one entry
   each, its name the key, each described in the comment above it. Ten are magic (`flame`, `frost`,
   `bloom`, `sigil`, `rainbow`, `hat`, `star`, `rain`, `potion`, `tome`), six are toys she summons
-  (`yoyo`, `top`, `cards`, `plane`, `ball`, `kite`), and two visitors (`spirit`, `owl`). `vision` is rarer than the
-  rest (`weight: 0.2`), and needs more than her own window: the light and the company's logo are
-  drawn in a window of their own above her (see `VISION` below); everything else is drawn in her own
-  window. `satisfies Record<string, Habit>` checks every entry is a `Habit` while keeping the
-  table's exact names, which a type annotation would forget. Its order only matters to the
-  controller's tests, whose fixed dice pick by position.
+  (`yoyo`, `top`, `cards`, `plane`, `ball`, `kite`), and two visitors (`spirit`, `owl`). `vision`
+  is rarer than the rest (`weight: 0.2`), and needs more than her own window: the light and the
+  little hero it brings down (one of six, `lib/heroes.ts` in the renderer) are drawn in a
+  window of their own above her (see `VISION` below); everything else is drawn in her own window.
+  `satisfies Record<string, Habit>` checks every entry is a `Habit` while keeping the table's exact
+  names, which a type annotation would forget. Its order only matters to the controller's tests,
+  whose fixed dice pick by position.
 - `Fidget`: `keyof typeof HABIT_LIST`, the table's names: `'hop' | 'wave' | ... | 'dance'`. Adding a
   habit to the table adds it to the type, and every `Record<Fidget, …>` and `Record<Pose, …>` (her
   moves among them) then fails to compile until it's given a value too.
@@ -827,8 +830,8 @@ the main process plays them on purpose (`BubbleController.act()` and `teleport()
 ```ts
 /**
  * The `vision` habit's timetable (ms from its start), shared by her animation (sprite.ts) and the
- * window that draws the light and the logo above her (VisionView), so she looks up as it comes:
- * the light fades in, the logo comes down and hovers over her head for five seconds, rises away,
+ * window that draws the light and the hero above her (VisionView), so she looks up as it comes:
+ * the light fades in, the hero comes down and hovers over her head for five seconds, rises away,
  * and the light fades out.
  */
 export const VISION = {
@@ -843,16 +846,16 @@ export const VISION = {
 
 The timetable of her `vision` habit, in milliseconds from its start. As the comment says, two
 things share it: her animation (`vision()` in `character/sprite.ts`, played in her own window) and
-the window above her that draws the light and the logo (`VisionView.tsx`). Keeping the times in one
-place is what makes her look up as the logo comes down, though the two are drawn by different
+the window above her that draws the light and the hero (`VisionView.tsx`). Keeping the times in
+one place is what makes her look up as the hero comes down, though the two are drawn by different
 pages. Each entry is a `[from, to]` pair:
 
 - `lightIn: [0, 600]`: the light fades in over the first 0.6 seconds.
-- `descend: [300, 1800]`: the logo comes down the light, from 0.3 to 1.8 seconds, and hovers over
+- `descend: [300, 1800]`: the hero comes down the light, from 0.3 to 1.8 seconds, and hovers over
   her head for five seconds.
 - `ascend: [6800, 8000]`: it rises away again, from 6.8 to 8 seconds.
 - `lightOut: [7900, 8600]`: the light fades out, ending at 8.6 seconds, which is the habit's whole
-  length (`FIDGET_MS.vision`). A test checks the logo comes down before it rises, and that the
+  length (`FIDGET_MS.vision`). A test checks the hero comes down before it rises, and that the
   light is gone within the habit's time.
 - `as const`: keeps each pair a fixed pair of numbers, so `VisionView` can take one apart as
   `[from, to]`.
@@ -993,7 +996,7 @@ export const TELEPORT = { vanishMs: 900, appearMs: 900 }
 
 The numbers each spell runs to, in milliseconds where they're times. `STARFALL` and `EXPLOSION`
 are read by the main process (how long to keep the effects' window open) and by the effects' page
-(`lib/spellMotion.ts` and `lib/spellArt.ts`, see [The UI components](8-renderer-components.md));
+(`lib/spellMotion.ts` and `lib/spellArt.ts`, see [The UI components](7-renderer-components.md));
 `EXPLOSION` and `TELEPORT` also set how long her poses last (`SPELL_POSE_MS` in `character.ts`).
 
 - `STARFALL`: as the comment says, shooting stars across her screen for `durationMs` (10 seconds),
@@ -1041,7 +1044,7 @@ export const PHOENIX = { durationMs: 7_500, flightMs: 6_000 }
 
 The numbers for the six newer spells, all drawn over the screen like starfall. Each has a
 `durationMs`, how long its window stays open, read by the main process (`SPELL_EFFECT_MS`, next)
-and by the spell's drawing in `lib/spells/` (see [The UI components](8-renderer-components.md)),
+and by the spell's drawing in `lib/spells/` (see [The UI components](7-renderer-components.md)),
 which fades everything out by then. The rest only the drawing reads.
 
 - `FIREWORKS`: as the comment says, `rockets` (20) launched from along the taskbar, one about every
@@ -1142,15 +1145,15 @@ The screen saver, from its icon in the stack (the `screensaver` action, below): 
 the top of the file says, every screen fades to white, then a scene fades in out of the white, her
 sunset on her screen and falling stars on the others, until the mouse moves, a click or a key ends
 it. Both sides need its numbers: the main process (`ScreenSaver` in `src/main/screenSaver.ts`, see
-[The bubble](5-bubble.md)) for how long to wait before closing its windows, and their page
-(`ScreenSaverView.tsx`, see [The pages](7-renderer-pages.md)) for its fades and for what counts as
+[The bubble](4-bubble.md)) for how long to wait before closing its windows, and their page
+(`ScreenSaverView.tsx`, see [The pages](6-renderer-pages.md)) for its fades and for what counts as
 the user being back.
 
 ### `SCREEN_SAVER` and `SaverScene`
 
 <!-- code: apps/desktop/src/shared/screenSaver.ts#SCREEN_SAVER,SaverScene -->
 
-[`src/shared/screenSaver.ts`, lines 1–21](../../apps/desktop/src/shared/screenSaver.ts#L1-L21)
+[`src/shared/screenSaver.ts`, lines 1–26](../../apps/desktop/src/shared/screenSaver.ts#L1-L26)
 
 ```ts
 // The screen saver, from the icon beside her: every screen fades to white, then a scene fades in
@@ -1166,8 +1169,13 @@ export const SCREEN_SAVER = {
   sceneMs: 3_500,
   /** Woken, the scenes fade away over this long, back to the desktop, and she forms again. */
   fadeOutMs: 800,
-  /** The mouse moving less than this far (DIPs) doesn't wake it: a nudge of the desk. */
-  wakeMove: 6,
+  /**
+   * The mouse moving less than this far (DIPs) doesn't wake it: a bump of the desk. Measured from
+   * where it last came to rest (see pointerWaker).
+   */
+  wakeMove: 30,
+  /** The mouse still for this long (ms) has come to rest: the next move is measured from there. */
+  restMs: 500,
   /** Its window losing the focus wakes it too, but not this soon after it opens (ms). */
   blurGraceMs: 1_000,
 } as const
@@ -1184,8 +1192,12 @@ export type SaverScene = 'sunset' | 'stars'
 - `fadeOutMs: 800`: woken, the scenes fade away over 0.8 seconds, back to the desktop, and then she
   forms again. The main process closes the windows after exactly this long, and the page's CSS
   fade lasts the same.
-- `wakeMove: 6`: as its comment says, the mouse moving less than 6 DIPs doesn't wake it: a nudge
-  of the desk, or a mouse that jitters, would otherwise end it at once.
+- `wakeMove: 30`: as its comment says, the mouse moving less than 30 DIPs doesn't wake it: a bump
+  of the desk, or a mouse that jitters, would otherwise end it at once. It's measured from where
+  the mouse last came to rest, not from where it was when the screen saver started (see
+  `pointerWaker()` below).
+- `restMs: 500`: the mouse still for half a second has come to rest, and the next move is measured
+  from there.
 - `blurGraceMs: 1_000`: its window losing the focus wakes it too (another app coming forward, say),
   but not in its first second, while Windows may still be settling which window has the focus.
 - `as const`: read-only, each number exactly as written.
@@ -1193,25 +1205,75 @@ export type SaverScene = 'sunset' | 'stars'
   the others. `ScreenSaver.start()` puts it in each window's query string, and the page reads it
   back.
 
+### `pointerWaker()`
+
+<!-- code: apps/desktop/src/shared/screenSaver.ts#pointerWaker -->
+
+[`src/shared/screenSaver.ts`, lines 28–44](../../apps/desktop/src/shared/screenSaver.ts#L28-L44)
+
+```ts
+/**
+ * Tells, move by move, whether the mouse has gone far enough to wake the screen saver: more than
+ * `wakeMove` from where it last came to rest. A bump moves it a little and stops, and the next bump
+ * is measured from where that one left it, so bumps never add up to a wake; moving it on purpose
+ * does.
+ */
+export function pointerWaker(
+  limits: { wakeMove: number; restMs: number } = SCREEN_SAVER,
+): (x: number, y: number, now: number) => boolean {
+  let rest: { x: number; y: number } | null = null
+  let last = 0
+  return (x, y, now) => {
+    if (!rest || now - last > limits.restMs) rest = { x, y }
+    last = now
+    return Math.hypot(x - rest.x, y - rest.y) > limits.wakeMove
+  }
+}
+```
+
+<!-- /code -->
+
+Decides, one mouse move at a time, whether the user has moved the mouse on purpose.
+`ScreenSaverView.tsx` makes one when its page starts and calls it with each `mousemove`; the first
+time it says yes, the screen saver ends.
+
+As its comment says, the point is that bumps never add up. A single distance from where the mouse
+started would be crossed sooner or later by a desk that's bumped now and then, each bump moving the
+mouse a little further. So each move is measured from where the mouse last _came to rest_: a bump
+moves it a few DIPs and it stops, and after half a second that becomes the new resting place.
+
+- `limits: { wakeMove: number; restMs: number } = SCREEN_SAVER`: the two numbers it needs, from
+  `SCREEN_SAVER` unless given. The tests pass small ones.
+- It returns a function, a _closure_: `rest` and `last` live on between calls, private to this one
+  waker.
+- `let rest: { x: number; y: number } | null = null`: where the mouse last came to rest; `null`
+  until the first move.
+- `let last = 0`: when the last move came (ms).
+- `if (!rest || now - last > limits.restMs) rest = { x, y }`: the first move, or one after the
+  mouse has been still for more than `restMs`, starts from where the mouse is now. Moves that come
+  quickly one after another (a real movement) keep the same starting point.
+- `return Math.hypot(x - rest.x, y - rest.y) > limits.wakeMove`: whether the mouse is now more than
+  `wakeMove` from that point, in a straight line. `Math.hypot` is the length of the line, by
+  Pythagoras.
+
 ## `src/shared/actions.ts`: the action registry
 
 The icons that can appear in the stack beside the bubble (the _actions_), each with a tooltip
 label and a _kind_. A tenant's `tenant.json` has an `actions` list that picks which ones appear
 and in what order, nearest the bubble first. There are two kinds:
 
-- `command` actions run in the main process: the IT service desk, screenshot, the screen saver and
-  close (handlers in `createActionHandlers()`, `src/main/actions.ts`). The service desk is the one exception: when
-  the tenant lists request types, `PanelView.runAction()` opens the service desk page instead (see
-  [Jira and the service desk](11-atlassian.md)).
+- `command` actions run in the main process: screenshot, the screen saver and close (handlers in
+  `createActionHandlers()`, `src/main/actions.ts`).
 - `popover` actions open some UI inside the panel, a page or a menu: Settings (the settings menu,
-  which also holds Light mode, her size, Stand still and No idle animations); Spells (the spells
-  menu); Ask Claude and Your apps, which switch the card between the text box and the Apps list;
-  and Jira, which swaps in the Jira page. `PanelView.runAction()` handles them, and opening one
+  which also holds Light mode, her size, her habits, her robe's colour, the Google sign-in and
+  more); Spells (the spells menu); Ask Claude and Google apps, which switch the card between the
+  text box and the Google apps page; and Mail, which swaps in the Mail page (see
+  [Google sign-in and Mail](3-google.md)). `PanelView.runAction()` handles them, and opening one
   never reaches the main process. As the comment at the top of the file says, whatever the menu
-  or page does next is up to it: the Light mode switch, the size buttons, the Stand still and No
-  idle animations switches and the spells each make a request of their own
-  (`window.assist.settings.setTheme()`, `window.assist.character.setSize()`,
-  `window.assist.settings.setHabits()` and `window.assist.character.castSpell()`).
+  or page does next is up to it: the Light mode switch, the size buttons, the habit switches, a
+  Google app and the spells each make a request of their own (`window.assist.settings.setTheme()`,
+  `window.assist.character.setSize()`, `window.assist.settings.setHabits()`,
+  `window.assist.apps.open()` and `window.assist.character.castSpell()`).
 
 The ids are written once, as a real array, and the types are derived from it. So adding an
 action is one edit here, and then the compiler points at the rest: `ICONS` in `ActionStack.tsx`
@@ -1222,7 +1284,7 @@ is a `Record<ActionId, ...>` (it must have an icon for every action), and `Actio
 
 <!-- code: apps/desktop/src/shared/actions.ts#ACTION_IDS,ActionId -->
 
-[`src/shared/actions.ts`, lines 1–20](../../apps/desktop/src/shared/actions.ts#L1-L20)
+[`src/shared/actions.ts`, lines 1–19](../../apps/desktop/src/shared/actions.ts#L1-L19)
 
 ```ts
 // The action registry: every icon that can appear in the stack above the bubble. A tenant's
@@ -1235,8 +1297,7 @@ is a `Record<ActionId, ...>` (it must have an icon for every action), and `Actio
 export const ACTION_IDS = [
   'ask',
   'apps',
-  'jira',
-  'servicedesk',
+  'mail',
   'screenshot',
   'settings',
   'spells',
@@ -1252,9 +1313,9 @@ export type ActionId = (typeof ACTION_IDS)[number]
 The list of every action that exists, and the type of one of its entries.
 
 - `as const`: without it the array's type would be `string[]`. With it, the type is a read-only
-  list of these nine exact strings, which is what lets the next line work.
+  list of these eight exact strings, which is what lets the next line work.
 - `(typeof ACTION_IDS)[number]`: "the type of whatever you get by indexing the array with a number",
-  which is the union of the nine, `'ask' | 'apps' | 'jira' | ... | 'close'`. The type follows the
+  which is the union of the eight, `'ask' | 'apps' | 'mail' | ... | 'close'`. The type follows the
   list automatically.
 - The array also exists at runtime, which a type doesn't: `TenantSchema` in `src/main/tenant.ts`
   uses `z.enum(ACTION_IDS)` to reject a `tenant.json` that lists an unknown action. **zod** is a
@@ -1266,15 +1327,15 @@ The list of every action that exists, and the type of one of its entries.
 
 <!-- code: apps/desktop/src/shared/actions.ts#ACTIONS -->
 
-[`src/shared/actions.ts`, lines 22–36](../../apps/desktop/src/shared/actions.ts#L22-L36)
+[`src/shared/actions.ts`, lines 21–35](../../apps/desktop/src/shared/actions.ts#L21-L35)
 
 ```ts
 export const ACTIONS = {
   ask: { label: 'Ask Claude', kind: 'popover' },
-  apps: { label: 'Your apps', kind: 'popover' },
-  jira: { label: 'Jira: notifications and search', kind: 'popover' },
-  // A page in the panel when the tenant lists request types (see PanelView); otherwise a link.
-  servicedesk: { label: 'IT service desk', kind: 'command' },
+  // Google's apps, opened in the browser (src/shared/googleApps.ts).
+  apps: { label: 'Google apps', kind: 'popover' },
+  // The Gmail inbox, read-only (src/main/google/Mail.ts).
+  mail: { label: 'Mail', kind: 'popover' },
   screenshot: { label: 'Take screenshot', kind: 'command' },
   // Light or dark mode and her size are in here too.
   settings: { label: 'Settings', kind: 'popover' },
@@ -1289,15 +1350,17 @@ export const ACTIONS = {
 <!-- /code -->
 
 The label and kind of each action. `ActionStack.tsx` uses `label` as each icon's tooltip and
-screen-reader name, and gives `popover` actions (and the service desk, when it opens a page) an
-`aria-expanded` attribute so screen readers announce whether the menu or page is open.
+screen-reader name, and gives `popover` actions an `aria-expanded` attribute so screen readers
+announce whether the menu or page is open.
 
-- `jira: { label: 'Jira: notifications and search', kind: 'popover' }`: the Jira icon, a bell.
-- The comment above `servicedesk`: it stays a `command`, because without request types it just
-  opens the portal in the browser; with them, the panel opens its page instead.
+- `apps: { label: 'Google apps', kind: 'popover' }`: as its comment says, Google's apps, each
+  opened in the browser (the list is in `src/shared/googleApps.ts`, below).
+- `mail: { label: 'Mail', kind: 'popover' }`: as its comment says, the Gmail inbox, read-only. The
+  tenant can only list it when it has a Google client (`TenantSchema` in `src/main/tenant.ts`).
 - `settings: { label: 'Settings', kind: 'popover' }`: the gear, which opens the settings menu. As
   the comment above it says, light or dark mode and her size are in there too (`SettingsMenu.tsx`
-  and `SizeControl.tsx`), and so, since 2.2.0, are Stand still and No idle animations, which the
+  and `SizeControl.tsx`), and so are her habits (Stand still, No idle animations, No hat), her
+  robe's colour, Hide in full-screen apps, the Google sign-in and checking for updates, which the
   comment doesn't mention.
 - `spells: { label: 'Spells', kind: 'popover' }`: the wand, which opens the spells menu
   (`SpellsMenu.tsx`). As its comment says, it lists her spells (`spells.ts`, above), and casting
@@ -1319,7 +1382,7 @@ screen-reader name, and gives `popover` actions (and the service desk, when it o
 
 <!-- code: apps/desktop/src/shared/actions.ts#CommandActionId -->
 
-[`src/shared/actions.ts`, lines 38–40](../../apps/desktop/src/shared/actions.ts#L38-L40)
+[`src/shared/actions.ts`, lines 37–39](../../apps/desktop/src/shared/actions.ts#L37-L39)
 
 ```ts
 export type CommandActionId = {
@@ -1329,24 +1392,25 @@ export type CommandActionId = {
 
 <!-- /code -->
 
-The type of just the command actions: `'servicedesk' | 'screenshot' | 'screensaver' | 'close'`.
-It's worked out from `ACTIONS`, so it can't drift out of step with it.
+The type of just the command actions: `'screenshot' | 'screensaver' | 'close'`. It's worked out
+from `ACTIONS`, so it can't drift out of step with it.
 
 - `[K in ActionId]:`: a _mapped type_. It builds an object type with one property per action id.
   Each property's type is the id itself if that action's kind is `'command'`, or `never` (the
   "impossible" type) if not, giving (in part)
-  `{ ask: never; servicedesk: 'servicedesk'; settings: never; close: 'close' }`.
+  `{ ask: never; screenshot: 'screenshot'; settings: never; close: 'close' }`.
 - `}[ActionId]`: looking up every key at once gives the union of the property types. `never`
-  disappears from a union, leaving the four command ids.
+  disappears from a union, leaving the three command ids.
 - `AssistApi.invokeAction()` in `src/shared/ipc.ts` only accepts these, so a page can't even try to
-  send `settings`, `spells`, `ask`, `apps` or `jira` to the main process. In `PanelView.runAction()`, the
-  early returns for those narrow the id to exactly this type, which is why it can then be passed on.
+  send `settings`, `spells`, `ask`, `apps` or `mail` to the main process. In
+  `PanelView.runAction()`, the early returns for those narrow the id to exactly this type, which is
+  why it can then be passed on.
 
 ### `COMMAND_ACTION_IDS`
 
 <!-- code: apps/desktop/src/shared/actions.ts#COMMAND_ACTION_IDS -->
 
-[`src/shared/actions.ts`, lines 42–44](../../apps/desktop/src/shared/actions.ts#L42-L44)
+[`src/shared/actions.ts`, lines 41–43](../../apps/desktop/src/shared/actions.ts#L41-L43)
 
 ```ts
 export const COMMAND_ACTION_IDS = ACTION_IDS.filter(
@@ -1368,10 +1432,9 @@ isn't enough.
 ## `src/shared/types.ts`: data shapes
 
 The shapes of the data that travels between the main process and the pages: the bubble's mode
-(the character's pose is in `character.ts`), the draft, settings, branding, sign-in status, chat messages, the Apps list, Jira and the service
-desk, checking for updates, and the answers to requests. The
-file holds only types, so nothing in it exists at runtime; every file imports it with
-`import type`.
+(the character's pose is in `character.ts`), the draft, settings, branding, the Google sign-in,
+the emails, checking for updates, and the answers to requests. The file holds only types, so
+nothing in it exists at runtime; every file imports it with `import type`.
 
 Two ideas run through it:
 
@@ -1380,7 +1443,7 @@ Two ideas run through it:
   algorithm, which drops functions and class methods), and some are also saved as JSON files.
   That is why timestamps are ISO strings such as `"2026-10-02T14:03:11.000Z"` rather than `Date`
   objects.
-- **Tagged unions.** Several types are "one of these shapes", told apart by a tag field (`state`
+- **Tagged unions.** Several types are "one of these shapes", told apart by a tag field (`status`
   or `ok`). Checking the tag tells TypeScript which other fields exist: after
   `if (result.ok)`, it knows `result.notes` is there; otherwise it knows `result.reason` is.
 
@@ -1408,8 +1471,9 @@ change is broadcast to both windows on `assist:mode-changed`. `collapsed` is jus
 standing on the taskbar (walking and fidgeting on its own don't change the mode); `expanded` means
 the panel is open. As the comment says, `returning` is the fall onto the taskbar after a drag. Her
 spells (the Spells menu) don't have a mode of their own: casting one closes the panel, so the mode
-is `collapsed` while she casts it and while its clones or effects are about. The panel shows its contents only
-while the mode is `expanded`, and `BubbleView` turns the character's shadow the accent colour then.
+is `collapsed` while she casts it and while its clones or effects are about. The panel shows its
+contents only while the mode is `expanded`, and `BubbleView` turns the character's shadow the
+accent colour then.
 How the figure moves is the separate `Pose` (`src/shared/character.ts`).
 
 ### `Attachment` and `Notes`
@@ -1453,16 +1517,13 @@ survives a restart.
 - `updatedAt: string | null`: set by `NotesStore` on every change; `null` for a draft nobody has
   typed in yet.
 
-### `Effort`, `Settings`, `Habits` and `Theme`
+### `Settings`, `Habits` and `Theme`
 
-<!-- code: apps/desktop/src/shared/types.ts#Effort,Settings,Habits,Theme -->
+<!-- code: apps/desktop/src/shared/types.ts#Settings,Habits,Theme -->
 
-[`src/shared/types.ts`, lines 31–71](../../apps/desktop/src/shared/types.ts#L31-L71)
+[`src/shared/types.ts`, lines 31–67](../../apps/desktop/src/shared/types.ts#L31-L67)
 
 ```ts
-/** How hard Claude thinks before answering (the API's `effort`), shown as Fast/Balanced/Thorough. */
-export type Effort = 'low' | 'medium' | 'high'
-
 export interface Settings {
   /** The OS it's running on, which says what works and what things are called (shared/platform.ts). */
   os: OsName
@@ -1470,12 +1531,11 @@ export interface Settings {
   /** Starting with Windows only works for an installed build, not `npm run dev`. */
   autoStartAvailable: boolean
   screenshotsDir: string
-  effort: Effort
-  /** With Claude Desktop: send the question there too, not just fill it in. */
+  /** Send the question in Claude Desktop too, not just fill it in. */
   autoSend: boolean
   /** Uninstalling from Settings only works for an installed build, not `npm run dev`. */
   canUninstall: boolean
-  /** IDs of the apps the user starred in the Apps list. */
+  /** IDs of the Google apps the user starred in the Apps page (shared/googleApps.ts). */
   favoriteApps: string[]
   /** Light or dark mode for Desktop Wizard (dark until the user switches). */
   theme: Theme
@@ -1490,7 +1550,7 @@ export interface Settings {
   hideInFullScreen: boolean
   /** Her hat's off, in everything she does (off until turned on: she wears it). */
   noHat: boolean
-  /** Her robe's colour (`#rrggbb`; her hat is a darker shade of it), or null for the company's. */
+  /** Her robe's colour (`#rrggbb`; her hat is a darker shade of it), or null for the usual one. */
   robeColor: string | null
 }
 
@@ -1505,25 +1565,25 @@ export type Theme = 'dark' | 'light'
 
 <!-- /code -->
 
-`Effort` is the response style. It is sent to the Claude API as `output_config.effort`
-(`src/main/claude/AnthropicBackend.ts`) and shown in the settings menu as Fast, Balanced and
-Thorough. `Settings` is what the settings menu shows; `SettingsService.get()` in
-`src/main/settings.ts` builds a fresh one each time.
+`Settings` is what the settings menu shows; `SettingsService.get()` in `src/main/settings.ts`
+builds a fresh one each time.
 
+- `os: OsName`: as its comment says, the OS it's running on (`'windows'` or `'mac'`, from
+  `src/shared/platform.ts`), which tells the menu what works there and what things are called.
 - `autoStart: boolean`: whether the app starts with Windows. It is read from Windows each time,
   because the user can also change it in Windows Settings.
 - `autoStartAvailable: boolean`: `app.isPackaged`, true only in the installed app. Under
   `npm run dev` the switch is greyed out with "Only in the installed app".
 - `screenshotsDir: string`: the folder screenshots are saved in, opened by "Open screenshots
   folder".
-- `effort: Effort`: the response style, used by the built-in chat only.
-- `autoSend: boolean`: used with Claude Desktop only: whether Desktop Wizard also sends the
-  question there (presses Ctrl+V and Enter in Claude), or only fills it in. On unless the user
-  turns "Send in Claude automatically" off in the settings menu.
+- `autoSend: boolean`: whether Desktop Wizard also sends the question in Claude Desktop (presses
+  Ctrl+V and Enter in Claude), or only fills it in. On unless the user turns "Send in Claude
+  automatically" off in the settings menu. Pressing send for the user only works on Windows.
 - `canUninstall: boolean`: like `autoStartAvailable`, true only in the installed app, which is the
   only copy with an uninstaller. Under `npm run dev` the menu's Uninstall item is greyed out.
-- `favoriteApps: string[]`: the IDs of the apps the user starred in the Apps list, which it shows
-  first. They're kept with the other preferences, so they survive a restart.
+- `favoriteApps: string[]`: the IDs of the Google apps the user starred on the Google apps page,
+  which it shows first (`orderApps()` in `src/shared/googleApps.ts`, below). They're kept with the
+  other preferences, so they survive a restart.
 - `theme: Theme`: light or dark mode for every Desktop Wizard window, whatever Windows itself
   uses. Dark until the user switches, with Light mode in the settings menu.
 - `standStill: boolean`: as its comment says, she stays where she stands instead of wandering
@@ -1532,69 +1592,39 @@ Thorough. `Settings` is what the settings menu shows; `SettingsService.get()` in
 - `noIdles: boolean`: as its comment says, she doesn't do her idle animations (her habits: the hop,
   the tea, the vision and the rest) on her own: No idle animations in the settings menu, off until
   turned on. Spells she's asked to cast still play.
-- `Habits`: as its comment says, what she does on her own, from the settings: just those two
-  fields. `Pick<Settings, 'standStill' | 'noIdles'>` takes them, with their types, from `Settings`,
-  so the two can't disagree. `SettingsService.setHabits()` and `window.assist.settings.setHabits()`
-  take a `Partial<Habits>` (either or both), and `BubbleController` takes the whole of it.
+- `hideInFullScreen: boolean`: as its comment says, she steps out of the way while a full-screen
+  app is in front on her screen: Hide in full-screen apps in the settings menu, on until turned
+  off.
+- `noHat: boolean`: as its comment says, her hat's off, in everything she does: No hat in the
+  settings menu, off until turned on.
+- `robeColor: string | null`: as its comment says, her robe's colour, picked in the settings menu
+  (`RobeColorControl.tsx`), with her hat a darker shade of it; `null` for the usual one, the
+  tenant's accent colour (`Branding.accentColor`, below).
+- `Habits`: as its comment says, how she is, from the settings: whether she wanders, whether she
+  does her idle animations, and whether she wears her hat.
+  `Pick<Settings, 'standStill' | 'noIdles' | 'noHat'>` takes those three fields, with their types,
+  from `Settings`, so the two can't disagree. `SettingsService.setHabits()` and
+  `window.assist.settings.setHabits()` take a `Partial<Habits>` (any of them), and
+  `BubbleController` takes the whole of it.
 
-### `ChatApp`
+### `Branding` and `StartPage`
 
-<!-- code: apps/desktop/src/shared/types.ts#ChatApp -->
+<!-- code: apps/desktop/src/shared/types.ts#Branding,StartPage -->
 
-[`src/shared/types.ts`, lines 73–77](../../apps/desktop/src/shared/types.ts#L73-L77)
-
-```ts
-/**
- * Where conversations happen: in the panel through the Claude API (`built-in`), or handed over to
- * the Claude Desktop app (`claude-desktop`), which uses each person's own Claude account.
- */
-export type ChatApp = 'built-in' | 'claude-desktop'
-```
-
-<!-- /code -->
-
-Where questions are answered, set per tenant (`chatApp` in `tenant.json`, checked against
-`CHAT_APPS` in `src/main/tenant.ts`). The two are quite different apps:
-
-- `built-in`: the panel is a chat of its own. The user signs in with JumpCloud, and the main
-  process calls the Claude API, billed to the company's Claude Console account.
-- `claude-desktop`: the panel is only a text box. Asking opens the question in the Claude Desktop
-  app (and, unless the user turns it off, sends it there), where the person is signed in with
-  their own Claude account, so it counts against their own usage limit. Desktop Wizard has no
-  sign-in of its own then (see [Claude Desktop](9-claude-desktop.md)).
-
-### `Branding`, `RequestType` and `StartPage`
-
-<!-- code: apps/desktop/src/shared/types.ts#Branding,RequestType,StartPage -->
-
-[`src/shared/types.ts`, lines 79–107](../../apps/desktop/src/shared/types.ts#L79-L107)
+[`src/shared/types.ts`, lines 69–83](../../apps/desktop/src/shared/types.ts#L69-L83)
 
 ```ts
 export interface Branding {
-  companyName: string
   appName: string
+  /** The highlight colour, and her robe's colour unless one is picked in Settings. */
   accentColor: string
   actions: ActionId[]
-  chatApp: ChatApp
-  /** The identity provider's name for the Apps list ("JumpCloud"), or null without one. */
-  portalName: string | null
-  /** What the card shows when the panel opens: the text box, or the Apps list. */
+  /** What the card shows when the panel opens: the text box, or the Google apps. */
   startPage: StartPage
-  /** The company's Atlassian site (Jira links, the Jira page), or null without one. */
-  atlassianSite: string | null
-  /**
-   * Raising IT requests from the panel: the request types offered, the first one for "Report a
-   * problem". Null when the service desk icon just opens the portal.
-   */
-  requestTypes: RequestType[] | null
+  /** Signing in with Google is set up (tenant.json has a Google client ID): Mail can work. */
+  google: boolean
   /** Settings offers Check for updates (the tenant names where releases come from). */
   updates: boolean
-}
-
-/** A kind of request on the IT help centre portal ("Other IT Issue", "Request new software"). */
-export interface RequestType {
-  id: string
-  name: string
 }
 
 /** The two things the card beside the bubble can show. */
@@ -1604,125 +1634,26 @@ export type StartPage = 'ask' | 'apps'
 <!-- /code -->
 
 The parts of the tenant's `tenant.json` that the pages need. `brandingOf()` in `src/main/tenant.ts`
-copies just these fields, deliberately leaving out the sign-in settings, the Claude access settings,
-the portal's addresses, Atlassian's MCP server and the system prompt. `accentColor` becomes the
-page's accent colour (`useAccentColor()` sets the CSS variable `--color-accent`), and `actions`
-decides which icons `ActionStack` shows, in order. `chatApp` tells the panel which kind of chat it
-is: it changes the send button, the settings menu, and whether there's a sign-in at all.
-`portalName` is the name of the company's app portal ("JumpCloud"), for the Apps list's buttons
-("Sign in with JumpCloud"); it's `null` when the tenant has no portal, and then the Apps list never
-shows. `atlassianSite` is the company's Atlassian site (`https://morsemicro.atlassian.net`), for
-Jira links and the Jira page, or `null` without one. `requestTypes` lists the request types the
-service desk page offers, as its comment says; `null` means the service desk icon just opens the
-portal. `RequestType` is one of them: its ID, as in the portal's addresses, and its name.
-`updates` says whether Settings offers Check for updates, as its comment says; which repository the
-releases come from stays in the main process.
+copies just these fields, deliberately leaving out the Google client's ID and secret and where
+updates come from, which stay in the main process.
 
-`startPage` is what the card shows when the panel opens: the text box (`ask`) or the Apps list
-(`apps`). `StartPage` is the type of those two. The panel's `view` (what's showing right now) can
-also be the Jira page or the service desk page (`View` in `PanelView.tsx`).
-
-### `SignedInUser` and `AuthStatus`
-
-<!-- code: apps/desktop/src/shared/types.ts#SignedInUser,AuthStatus -->
-
-[`src/shared/types.ts`, lines 109–128](../../apps/desktop/src/shared/types.ts#L109-L128)
-
-```ts
-export interface SignedInUser {
-  name?: string
-  email?: string
-}
-
-/**
- * Whether the user is signed in with JumpCloud.
- * - `unconfigured`: the JumpCloud or Claude access settings in tenant.json aren't filled in yet.
- * - `checking`: renewing a saved sign-in at startup.
- * - `signing-in`: waiting for the user to finish in their browser.
- * - `offline`: a saved sign-in couldn't be renewed because JumpCloud couldn't be reached. It's
- *   kept, and Retry tries again.
- */
-export type AuthStatus =
-  | { state: 'unconfigured'; missing: string[] }
-  | { state: 'checking' }
-  | { state: 'signed-out'; message?: string }
-  | { state: 'signing-in' }
-  | { state: 'signed-in'; user: SignedInUser }
-  | { state: 'offline'; user: SignedInUser; message: string }
-```
-
-<!-- /code -->
-
-Who is signed in, and where sign-in stands, for the built-in chat. The user signs in with
-**JumpCloud**, the company's single sign-on service. Only `AuthManager`
-(`src/main/auth/AuthManager.ts`) sets the status, and every change is broadcast on
-`assist:auth-status`. The pages only ever learn the state and the user's name and email; no
-token ever reaches them. With Claude Desktop there is no `AuthManager` and no status at all
-(`AppState.auth` is `null`, below).
-
-- `name?: string` and `email?: string`: taken from the `name` and `email` claims in JumpCloud's
-  ID token (its signed statement of who signed in). Both are optional because JumpCloud may
-  leave them out.
-- `{ state: 'unconfigured'; missing: string[] }`: `missing` lists the `tenant.json` settings
-  still to fill in, by name (from `missingSettings()` in `src/main/tenant.ts`).
-- `{ state: 'signed-out'; message?: string }`: the optional message says why, for example that
-  the sign-in expired.
-- `{ state: 'offline'; user: SignedInUser; message: string }`: the saved sign-in is kept and the
-  chat stays usable. `PanelView` treats both `signed-in` and `offline` as signed in, and shows
-  the sign-in panel for `unconfigured`, `signed-out` and `signing-in`.
-
-### `ChatMessage` and `SendResult`
-
-<!-- code: apps/desktop/src/shared/types.ts#ChatMessage,SendResult -->
-
-[`src/shared/types.ts`, lines 130–146](../../apps/desktop/src/shared/types.ts#L130-L146)
-
-```ts
-/** One message as the chat shows it. */
-export interface ChatMessage {
-  id: string
-  role: 'user' | 'assistant'
-  text: string
-  /** Screenshots sent with a user message. */
-  attachments: Attachment[]
-  status: 'streaming' | 'done' | 'stopped' | 'error'
-  /** Shown under the message, e.g. why it stopped. */
-  notice?: string
-  /** A failed reply that can be requested again. */
-  retryable?: boolean
-}
-
-export type SendResult =
-  | { ok: true; notes: Notes }
-  | { ok: false; reason: 'busy' | 'empty' | 'signed-out' | 'missing-screenshot' }
-```
-
-<!-- /code -->
-
-`ChatMessage` is one message as the chat shows it. `ChatSession` (`src/main/claude/ChatSession.ts`)
-keeps the list and broadcasts every new or changed message on `assist:chat-message`; the page
-replaces the message with the same `id` (`upsert()` in `useAssistState.ts`). This is only the
-display copy: the history sent to Claude, including Claude's hidden thinking, is kept separately
-inside `ChatSession`.
-
-- `status: 'streaming' | 'done' | 'stopped' | 'error'`: `streaming` while text is still
-  arriving; `stopped` means the user pressed Stop.
-- `retryable?: boolean`: set on a failed reply that can be asked for again (a temporary error
-  before any text arrived). `ChatSession.retry()` only acts if the last message has it.
-
-`SendResult` is the answer to `window.assist.chat.send()`. On success, `notes` is the now-empty
-draft, which the panel shows. The reply itself arrives later, through `onChatMessage`.
-
-- `reason: 'busy' | 'empty' | 'signed-out' | 'missing-screenshot'`: `busy` means a reply is
-  still streaming, and `empty` means there was no text and no screenshot. The first three come
-  from `ChatSession.send()`; `missing-screenshot` (an attached file has gone) comes from the
-  `chat-send` handler in `src/main/ipc.ts`.
+- `accentColor`: as its comment says, the highlight colour (`useAccentColor()` sets the CSS
+  variable `--color-accent`), and her robe's colour unless the user picks one in Settings.
+- `actions`: which icons `ActionStack` shows, in order.
+- `startPage`: as its comment says, what the card shows when the panel opens: the text box (`ask`)
+  or the Google apps page (`apps`). `StartPage` is the type of those two. The panel's `view` (what's
+  showing right now) can also be the Mail page (`View` in `PanelView.tsx`).
+- `google`: as its comment says, signing in with Google is set up: `tenant.json` has a Google
+  client ID (`hasGoogle()` in `src/main/tenant.ts`). Without it the panel doesn't ask for the
+  sign-in or the inbox at all.
+- `updates`: as its comment says, whether Settings offers Check for updates; which repository the
+  releases come from stays in the main process.
 
 ### `AskResult`
 
 <!-- code: apps/desktop/src/shared/types.ts#AskResult -->
 
-[`src/shared/types.ts`, lines 148–154](../../apps/desktop/src/shared/types.ts#L148-L154)
+[`src/shared/types.ts`, lines 85–91](../../apps/desktop/src/shared/types.ts#L85-L91)
 
 ```ts
 /**
@@ -1736,28 +1667,29 @@ export type AskResult =
 
 <!-- /code -->
 
-The answer to `window.assist.claudeDesktop.ask()`, which hands the draft to Claude Desktop instead
-of the built-in chat. On success, `notes` is the now-empty draft, as with `SendResult`, and
-Claude Desktop has opened with the question filled in. The failures come from
-`ClaudeDesktop.ask()` in `src/main/claudeDesktop.ts` (see [Claude Desktop](9-claude-desktop.md)).
+The answer to `window.assist.claudeDesktop.ask()`, which hands the draft to Claude Desktop. On
+success, `notes` is the now-empty draft, which the panel shows, and Claude Desktop has opened with
+the question filled in. The failures come from `ClaudeDesktop.ask()` in `src/main/claudeDesktop.ts`
+(see [Claude Desktop](8-claude-desktop.md)).
 
 - `screenshots: number`: how many attached screenshots were put on the clipboard, combined into
   one image, to be pasted into Claude (by Desktop Wizard with "Send in Claude automatically" on,
   otherwise by the user with Ctrl+V).
 - The result doesn't say whether the question was sent in Claude: that happens afterwards, in
   the background, and if it doesn't work a Windows notification tells the user what's left.
-- `'empty'`, `'missing-screenshot'`: the same as for `SendResult`. There's no `busy` or
-  `signed-out`: nothing streams here, and there's no sign-in.
+- `'empty'`: there was no text and no screenshot.
 - `'too-long'`: more text than Claude Desktop accepts in a link (12,000 characters here).
 - `'not-installed'`: nothing on the PC opens `claude://` links, so Claude Desktop isn't
-  installed.
+  installed. The panel then shows a banner saying so, with a **Download** button that opens
+  Claude's download page (`CLAUDE_DOWNLOAD_PAGE`, below).
+- `'missing-screenshot'`: an attached screenshot has gone from the folder.
 - `'failed'`: copying the screenshots or opening the link went wrong; the details are in the log.
 
 ### `AppState`
 
 <!-- code: apps/desktop/src/shared/types.ts#AppState -->
 
-[`src/shared/types.ts`, lines 156–171](../../apps/desktop/src/shared/types.ts#L156-L171)
+[`src/shared/types.ts`, lines 93–105](../../apps/desktop/src/shared/types.ts#L93-L105)
 
 ```ts
 export interface AppState {
@@ -1772,9 +1704,6 @@ export interface AppState {
   settings: Settings
   branding: Branding
   version: string
-  /** Null when chats happen in Claude Desktop, which has its own sign-in. */
-  auth: AuthStatus | null
-  chat: ChatMessage[]
 }
 ```
 
@@ -1783,8 +1712,10 @@ export interface AppState {
 Everything a page needs when it first loads, returned by `window.assist.getState()`. It is put
 together by the `getState` function that `start()` in `src/main/index.ts` passes to
 `registerIpc()`. After that first load, `useAssistState()` in the renderer keeps `mode`, `corner`,
-`pose`, `size`, `auth` and `chat` up to date from the `on...` events. `notes` and `settings` only
-change through the page's own requests, so the panel takes their new values from the replies.
+`pose` and `size` up to date from the `on...` events, and her robe's colour and hat in `settings`
+too (`onRobeColorChanged`, `onHatChanged`), as the bubble's page needs those. The rest of `notes`
+and `settings` only change through the page's own requests, so the panel takes their new values
+from the replies.
 
 - `corner: Corner`: as the comment says, the bottom corner the character lives near. The panel
   lays itself out from it, and the character faces away from it, toward the middle of the screen.
@@ -1792,69 +1723,21 @@ change through the page's own requests, so the panel takes their new values from
   it from the moment it loads.
 - `size: CharacterSize`: as the comment says, how big she is and the biggest she can be on her
   screen (see `geometry.ts`). The bubble's page draws her at that size, the panel lays itself out
-  for it (`panelLayout()`), and Size in the settings menu shows it. `BubbleController.size` supplies it.
+  for it (`panelLayout()`), and Size in the settings menu shows it. `BubbleController.size`
+  supplies it.
+- `branding: Branding`: the tenant's name, colour, icons and features (above).
 - `version: string`: `app.getVersion()`, shown in the settings menu.
-- `auth: AuthStatus | null`: the sign-in status of the built-in chat, or `null` with Claude
-  Desktop, which has its own sign-in. The pages check for `null` before reading `auth.state`.
-- `chat: ChatMessage[]`: the built-in chat's messages. With Claude Desktop it's always empty.
 
-The Apps list isn't in `AppState`: the panel asks for it whenever the list shows
-(`window.assist.apps.get()`), and then keeps up through `onAppsState`. Nor is Atlassian: the panel
-asks with `atlassian.get()` and `atlassian.feed()`, and keeps up through `onAtlassianState` and
-`onJiraFeed`.
-
-### `PortalApp` and `AppsState`
-
-<!-- code: apps/desktop/src/shared/types.ts#PortalApp,AppsState -->
-
-[`src/shared/types.ts`, lines 173–192](../../apps/desktop/src/shared/types.ts#L173-L192)
-
-```ts
-/** One app from the user's JumpCloud User Portal, as the Apps list shows it. */
-export interface PortalApp {
-  id: string
-  name: string
-  /** The logo as a data: URL (the pages can't load images from the web), or null. */
-  logo: string | null
-}
-
-/**
- * The Apps list.
- * - `sign-in`: the user hasn't connected Desktop Wizard to their portal yet (or the connection
- *   ended); a button starts it, in the browser.
- * - `signing-in`: waiting for the user to finish in their browser.
- */
-export type AppsState =
-  | { status: 'loading' }
-  | { status: 'sign-in'; message?: string }
-  | { status: 'signing-in' }
-  | { status: 'ready'; apps: PortalApp[] }
-  | { status: 'error'; message: string }
-```
-
-<!-- /code -->
-
-The Apps list (see [Your apps](10-apps.md)). `PortalApp` is one app as the list shows it, and
-`AppsState` is what the list as a whole is doing. `PortalApps` in `src/main/apps/PortalApps.ts`
-sets the state and broadcasts every change on `assist:apps-state`.
-
-- `id: string`: JumpCloud's ID for the app. The page sends it back to open the app
-  (`apps.open(id)`); the sign-in link itself never reaches the page.
-- `logo: string | null`: as the comment says, a `data:` URL. The page's Content-Security-Policy
-  only allows images from the app and `data:` URLs, so the main process fetches each logo and
-  hands it over already encoded.
-- `{ status: 'sign-in'; message?: string }`: the user hasn't connected Desktop Wizard to their
-  portal yet, or the connection ended. `message` says why when there's a reason to (a sign-in that
-  failed, say).
-- `{ status: 'ready'; apps: PortalApp[] }`: the list, sorted by name.
-- `{ status: 'error'; message: string }`: a plain-English reason, such as the portal's apps
-  server not being turned on for the company. The list offers Retry.
+The Google sign-in, the inbox and Check for updates aren't in `AppState`: the panel asks for them
+as it loads (`google.get()`, `mail.get()` and `updates.get()`, the first two only when
+`branding.google` is true), and then keeps up through `onGoogleState`, `onMailFeed` and
+`onUpdateState`.
 
 ### `UninstallResult`
 
 <!-- code: apps/desktop/src/shared/types.ts#UninstallResult -->
 
-[`src/shared/types.ts`, lines 194–196](../../apps/desktop/src/shared/types.ts#L194-L196)
+[`src/shared/types.ts`, lines 107–109](../../apps/desktop/src/shared/types.ts#L107-L109)
 
 ```ts
 /** Settings → Uninstall. On success the app is already quitting. */
@@ -1872,274 +1755,169 @@ quitting, so the page has nothing more to do.
 - `'missing'`: the uninstaller isn't next to the app's `.exe`.
 - `'failed'`: it couldn't be started; the details are in the log.
 
-### `AtlassianState`
+### `GoogleUser` and `GoogleState`
 
-<!-- code: apps/desktop/src/shared/types.ts#AtlassianState -->
+<!-- code: apps/desktop/src/shared/types.ts#GoogleUser,GoogleState -->
 
-[`src/shared/types.ts`, lines 198–208](../../apps/desktop/src/shared/types.ts#L198-L208)
+[`src/shared/types.ts`, lines 111–131](../../apps/desktop/src/shared/types.ts#L111-L131)
 
 ```ts
+/** The Google account Desktop Wizard is signed in to. */
+export interface GoogleUser {
+  email: string
+  /** Their name on the account, if it has one. */
+  name: string | null
+}
+
 /**
- * The connection to Atlassian (Jira and Confluence), made once in the browser.
- * - `sign-in`: not connected yet (or the connection ended); a button starts it.
+ * Signing in with Google, for Mail (and so Google apps open in that account).
+ * - `not-set-up`: this copy has no Google client ID (tenant.json's `google`), so it can't sign in.
+ * - `loading`: reading the saved sign-in as the app starts.
+ * - `signed-out`: nobody's signed in; `message` says why, if something went wrong.
  * - `signing-in`: waiting for the user to finish in their browser.
+ * - `signed-in`: `canReadMail` is false if the user didn't allow reading their email.
  */
-export type AtlassianState =
+export type GoogleState =
+  | { status: 'not-set-up' }
   | { status: 'loading' }
-  | { status: 'sign-in'; message?: string }
+  | { status: 'signed-out'; message?: string }
   | { status: 'signing-in' }
-  | { status: 'connected'; user: { name: string; email?: string } }
-  | { status: 'error'; message: string }
+  | { status: 'signed-in'; user: GoogleUser; canReadMail: boolean }
 ```
 
 <!-- /code -->
 
-The connection to Atlassian, as the comment says, which `Atlassian` in
-`src/main/atlassian/Atlassian.ts` sets and broadcasts on `assist:atlassian-state` (see
-[Jira and the service desk](11-atlassian.md)). Like `AppsState`, it's told apart by `status`.
+The Google account, as the pages see it (see [Google sign-in and Mail](3-google.md)).
+`GoogleAccount` in `src/main/google/GoogleAccount.ts` sets the state and broadcasts every change on
+`assist:google-state`. The pages only ever learn who is signed in and what they allowed: the
+tokens stay in the main process.
 
-- `{ status: 'sign-in'; message?: string }`: not connected; `message` says why when the
-  connection has ended or the last try failed.
-- `{ status: 'connected'; user: { name: string; email?: string } }`: connected, with who as, for
-  the settings menu. The account ID and tokens stay in the main process.
-- `{ status: 'error'; message: string }`: a saved connection couldn't be tried (Atlassian couldn't
-  be reached, say). The pages offer Retry.
+- `GoogleUser`: the account's address and, as its comment says, its name if it has one. The
+  settings menu and the Mail page show them.
+- `GoogleState`: told apart by `status`, each explained in its comment.
+- `{ status: 'not-set-up' }`: this copy has no Google client ID, so there's nothing to sign in to.
+  The Mail page says so; the Google apps page still opens Google's apps, in whatever account the
+  browser is using.
+- `{ status: 'signed-out'; message?: string }`: the optional message says why, for example that
+  the sign-in ended or the user didn't allow it.
+- `{ status: 'signing-in' }`: the sign-in page is open in the browser; the Mail page offers
+  **Cancel**.
+- `canReadMail: boolean`: the user can untick reading their mail on Google's consent page and
+  still be signed in. Then the Mail page asks them to sign in again and allow it.
 
-### `StatusCategory`, `IssueStatus`, `JiraNotification` and `ServiceRequest`
+### `MailSummary` and `MailMessage`
 
-<!-- code: apps/desktop/src/shared/types.ts#StatusCategory,IssueStatus,JiraNotification,ServiceRequest -->
+<!-- code: apps/desktop/src/shared/types.ts#MailSummary,MailMessage -->
 
-[`src/shared/types.ts`, lines 210–244](../../apps/desktop/src/shared/types.ts#L210-L244)
+[`src/shared/types.ts`, lines 133–159](../../apps/desktop/src/shared/types.ts#L133-L159)
 
 ```ts
-/** How far along an issue is, by its status's category in Jira (which sets its colour). */
-export type StatusCategory = 'new' | 'indeterminate' | 'done'
-
-export interface IssueStatus {
-  name: string
-  category: StatusCategory
-}
-
-/** Someone else assigned the user an issue, or mentioned them, in the last two weeks. */
-export interface JiraNotification {
+/** One email in a list (the inbox, or search results). */
+export interface MailSummary {
   id: string
-  kind: 'assigned' | 'mentioned'
-  key: string
-  summary: string
-  /** Who did it (their name in Atlassian). */
-  by: string
-  /** ISO time. */
-  at: string
-  /** The start of the comment they were mentioned in. */
-  excerpt?: string
+  /** Its conversation, which Open in Gmail opens. */
+  threadId: string
+  /** Who sent it: their name, or their address if the email gives no name. */
+  from: string
+  fromAddress: string
+  subject: string
+  /** The start of its text, as Gmail gives it. */
+  snippet: string
+  /** When it arrived (ISO). */
+  date: string
   unread: boolean
 }
 
-/** One of the user's own requests to the IT service desk. */
-export interface ServiceRequest {
-  key: string
-  summary: string
-  status: IssueStatus
-  /** ISO time of the last change. */
-  updated: string
-  /** The request on the help centre portal. */
-  url: string
-  /** What's new since the user last looked ("Grace Hopper replied", "Now Resolved"), or null. */
-  news: string | null
-}
-```
-
-<!-- /code -->
-
-- `StatusCategory`, `IssueStatus`: an issue's status, with the category Jira puts it in (to do,
-  in progress or done), which decides its colour.
-- `JiraNotification`: one line in the Notifications tab, as the comment says. `kind` says which
-  of the two it is; `by` is who did it; `at` is when, as an ISO time; `excerpt` is the start of the
-  comment, for a mention; and `unread` puts a dot on it.
-- `ServiceRequest`: one line in My requests. `news` is what's changed since the user last looked,
-  in words, or `null`.
-
-### `FeedList` and `JiraFeed`
-
-<!-- code: apps/desktop/src/shared/types.ts#FeedList,JiraFeed -->
-
-[`src/shared/types.ts`, lines 246–257](../../apps/desktop/src/shared/types.ts#L246-L257)
-
-```ts
-/** A list the main process keeps up to date in the background. */
-export interface FeedList<T> {
-  status: 'loading' | 'ready' | 'error'
-  items: T[]
-  message?: string
-}
-
-/** The Notifications tab and My requests. */
-export interface JiraFeed {
-  notifications: FeedList<JiraNotification>
-  requests: FeedList<ServiceRequest>
-}
-```
-
-<!-- /code -->
-
-- `FeedList<T>`: a list the main process keeps up to date in the background, with its own status.
-  `<T>` is the kind of item, so the same shape serves both lists. An `error` can still have
-  `items`: the ones from the last check that worked, with `message` saying why it couldn't be
-  updated.
-- `JiraFeed`: the two lists, broadcast together on `assist:jira-feed`.
-
-### `IssueSummary`, `ConfluencePage` and `SearchResult`
-
-<!-- code: apps/desktop/src/shared/types.ts#IssueSummary,ConfluencePage,SearchResult -->
-
-[`src/shared/types.ts`, lines 259–279](../../apps/desktop/src/shared/types.ts#L259-L279)
-
-```ts
-/** An issue in a list of search results. */
-export interface IssueSummary {
-  key: string
-  summary: string
-  status: IssueStatus
-  type: string | null
-  url: string
-}
-
-/** A Confluence page in search results or suggestions. */
-export interface ConfluencePage {
-  id: string
-  title: string
-  /** A line or two from the page, as plain text. */
-  excerpt: string
-  space: string | null
-  url: string
-}
-
-export type SearchResult =
-  { ok: true; issues: IssueSummary[]; pages: ConfluencePage[] } | { ok: false; message: string }
-```
-
-<!-- /code -->
-
-What the Search tab shows: Jira issues (`IssueSummary`, with the issue's address in Jira as
-`url`) and Confluence pages (`ConfluencePage`, with a plain-text `excerpt` and the space's name).
-`SearchResult` is both lists, or a message when the search failed.
-
-### `IssueComment`, `IssueTransition`, `IssueDetail` and `IssueResult`
-
-<!-- code: apps/desktop/src/shared/types.ts#IssueComment,IssueTransition,IssueDetail,IssueResult -->
-
-[`src/shared/types.ts`, lines 281–312](../../apps/desktop/src/shared/types.ts#L281-L312)
-
-```ts
-export interface IssueComment {
-  id: string
-  author: string
-  /** ISO time. */
-  created: string
-  /** Markdown. */
+/** An email opened on the Mail page: its text only, never its HTML. */
+export interface MailMessage extends MailSummary {
+  to: string
+  cc: string
+  /** The text: its plain-text part, or its HTML part turned into text. */
   body: string
+  /** The text was too long, and was cut short (the rest is in Gmail). */
+  truncated: boolean
+  /** Its attachments' file names (they're opened in Gmail). */
+  attachments: string[]
 }
-
-/** A status the issue can be moved to ("Start progress", "Done"). */
-export interface IssueTransition {
-  id: string
-  name: string
-}
-
-/** An issue as the issue view shows it. */
-export interface IssueDetail extends IssueSummary {
-  assignee: string | null
-  reporter: string | null
-  created: string
-  updated: string
-  /** Markdown, shortened if it's long. */
-  description: string
-  /** The latest comments, oldest first. */
-  comments: IssueComment[]
-  /** The request on the help centre portal, for service desk requests; null otherwise. */
-  portalUrl: string | null
-  transitions: IssueTransition[]
-}
-
-/** Opening an issue, or changing it (which answers with the issue as it is now). */
-export type IssueResult = { ok: true; issue: IssueDetail } | { ok: false; message: string }
 ```
 
 <!-- /code -->
 
-What the issue view shows.
+An email, as the Mail page shows it. `summaryOf()` and `messageOf()` in
+`src/main/google/mailText.ts` make them from Gmail's answers.
 
-- `IssueComment`: a comment, its `body` as Markdown.
-- `IssueTransition`: as the comment says, a status the issue can move to, with the ID Jira needs
-  to make the move.
-- `IssueDetail extends IssueSummary`: everything an `IssueSummary` has, plus the rest. `extends`
-  means it doesn't have to list the summary's fields again.
-- `portalUrl`: as the comment says, only for service desk requests, which then get a link to the
-  portal.
-- `IssueResult`: as its comment says, the answer to opening an issue and to changing one, which
-  is the issue as it is now.
+- `MailSummary`: one line in a list (the inbox, or search results).
+- `id`, `threadId`: Gmail's IDs for the email and its conversation. The page sends them back to
+  open the email (`mail.open(id)`) or its conversation in Gmail (`mail.openInGmail(threadId)`).
+- `from`, `fromAddress`: as the comment says, the sender's name, or their address if the email
+  gives no name; and their address on its own.
+- `snippet`: the start of its text, which Gmail makes itself.
+- `date: string`: when it arrived, as an ISO time; the page shows it as "5 minutes ago" with
+  `timeAgo()` (`format.ts`, below).
+- `unread`: whether it's unread in Gmail, which the list shows with a dot and in bold.
+- `MailMessage extends MailSummary`: an opened email, as its comment says: its text only, never
+  its HTML. `extends` means it has everything a summary has, plus who it went to (`to`, `cc`),
+  `body` (its plain text, or its HTML turned into text in the main process), whether that was cut
+  short (`truncated`), and its attachments' file names, which are opened in Gmail.
 
-### `IssuePrompt` and `AskAboutIssueResult`
+### `MailFeed`
 
-<!-- code: apps/desktop/src/shared/types.ts#IssuePrompt,AskAboutIssueResult -->
+<!-- code: apps/desktop/src/shared/types.ts#MailFeed -->
 
-[`src/shared/types.ts`, lines 314–318](../../apps/desktop/src/shared/types.ts#L314-L318)
-
-```ts
-/** What to ask Claude about an issue. */
-export type IssuePrompt = 'summarise' | 'reply' | 'next-steps'
-
-/** Asking Claude about an issue: `inChat` when it went to the chat in the panel. */
-export type AskAboutIssueResult = { ok: true; inChat: boolean } | { ok: false; message: string }
-```
-
-<!-- /code -->
-
-- `IssuePrompt`: the three **Ask Claude** buttons on an issue.
-- `AskAboutIssueResult`: the answer. `inChat` is `true` when the question went to the built-in
-  chat, so the panel shows it; with Claude Desktop the panel has closed instead.
-
-### `NewRequest` and `RaiseResult`
-
-<!-- code: apps/desktop/src/shared/types.ts#NewRequest,RaiseResult -->
-
-[`src/shared/types.ts`, lines 320–334](../../apps/desktop/src/shared/types.ts#L320-L334)
+[`src/shared/types.ts`, lines 161–172](../../apps/desktop/src/shared/types.ts#L161-L172)
 
 ```ts
 /**
- * A request filled in on the panel, to finish on the help centre portal: its type and summary, and
- * whether the PC's details go in its description. (There's no box for more: some request types
- * have no description, and what was typed there was lost. The rest is written on the portal.)
+ * The inbox, kept up to date in the background while signed in.
+ * - `idle`: not signed in (or not allowed to read mail): nothing to show.
+ * - `error`: the last check failed; `messages` are from the one before, if any.
  */
-export interface NewRequest {
-  requestTypeId: string
-  summary: string
-  includePcDetails: boolean
+export interface MailFeed {
+  status: 'idle' | 'loading' | 'ready' | 'error'
+  messages: MailSummary[]
+  /** How many unread emails came in since the Mail page was last looked at. */
+  fresh: number
+  error?: string
 }
-
-/** Opening the portal's form, filled in, with the text box's screenshots on the clipboard. */
-export type RaiseResult =
-  | { ok: true; screenshots: number }
-  | { ok: false; reason: 'empty' | 'missing-screenshot' | 'failed' }
 ```
 
 <!-- /code -->
 
-The service desk page's form, and the answer to sending it (see `ServiceDesk.raise()`).
+The inbox, as its comment says, kept up to date in the background while someone is signed in.
+`Mail` in `src/main/google/Mail.ts` sets it and broadcasts every change on `assist:mail-feed`.
 
-- `NewRequest`: the form's fields. The screenshots aren't in it: the main process takes them from
-  its own copy of the draft.
-- `{ ok: true; screenshots: number }`: the portal's form is opening in the browser, and this many
-  screenshots are on the clipboard.
-- `reason: 'empty' | 'missing-screenshot' | 'failed'`: nothing was written, an attached screenshot
-  has gone from the folder, or the request type wasn't one of the tenant's or the browser couldn't
-  be opened.
+- `status`: `idle` when nobody is signed in (or allowed reading mail), `loading` before the first
+  check, `ready`, or `error` when the last check failed.
+- `messages`: the newest emails in the inbox, newest first. After an error they're the ones from
+  the last check that worked, so the list doesn't empty because of one failed check.
+- `fresh`: as its comment says, how many unread emails came in since the Mail page was last looked
+  at. The Mail icon gets a dot while it's above 0.
+- `error?: string`: what went wrong, in plain English, with an `error`.
+
+### `MailSearchResult` and `MailOpenResult`
+
+<!-- code: apps/desktop/src/shared/types.ts#MailSearchResult,MailOpenResult -->
+
+[`src/shared/types.ts`, lines 174–178](../../apps/desktop/src/shared/types.ts#L174-L178)
+
+```ts
+/** Searching Gmail from the Mail page. */
+export type MailSearchResult = { ok: true; messages: MailSummary[] } | { ok: false; error: string }
+
+/** Opening an email on the Mail page. */
+export type MailOpenResult = { ok: true; mail: MailMessage } | { ok: false; error: string }
+```
+
+<!-- /code -->
+
+The answers to `window.assist.mail.search()` and `window.assist.mail.open()`: the emails found, or
+the opened email, or what went wrong, in words the user can act on (`Mail.problem()`).
 
 ### `UpdateState`
 
 <!-- code: apps/desktop/src/shared/types.ts#UpdateState -->
 
-[`src/shared/types.ts`, lines 336–348](../../apps/desktop/src/shared/types.ts#L336-L348)
+[`src/shared/types.ts`, lines 180–192](../../apps/desktop/src/shared/types.ts#L180-L192)
 
 ```ts
 /**
@@ -2177,7 +1955,7 @@ it.
 
 <!-- code: apps/desktop/src/shared/types.ts#ActionResult,AttachResult -->
 
-[`src/shared/types.ts`, lines 350–357](../../apps/desktop/src/shared/types.ts#L350-L357)
+[`src/shared/types.ts`, lines 194–201](../../apps/desktop/src/shared/types.ts#L194-L201)
 
 ```ts
 export type ActionResult = { ok: true; message?: string } | { ok: false; message: string }
@@ -2219,13 +1997,13 @@ Messages come in three styles:
   frequent or one-way signals such as each keystroke in the text box. In `AssistApi`, the methods
   that return `void` are these; the ones that return a `Promise` are requests.
 - **Pushed by the main process**: `webContents.send()` to a window, which the page receives
-  through one of the `on...` listeners. These are the last fourteen channels.
+  through one of the `on...` listeners. These are the last sixteen channels.
 
 ### `IPC`
 
 <!-- code: apps/desktop/src/shared/ipc.ts#IPC -->
 
-[`src/shared/ipc.ts`, lines 33–125](../../apps/desktop/src/shared/ipc.ts#L33-L125)
+[`src/shared/ipc.ts`, lines 24–89](../../apps/desktop/src/shared/ipc.ts#L24-L89)
 
 ```ts
 /** IPC channel names. The preload maps them onto `window.assist`; src/main/ipc.ts handles them. */
@@ -2252,7 +2030,6 @@ export const IPC = {
   screenshotsOpenFolder: 'assist:screenshots-open-folder',
   settingsGet: 'assist:settings-get',
   settingsSetAutoStart: 'assist:settings-set-auto-start',
-  settingsSetEffort: 'assist:settings-set-effort',
   settingsSetAutoSend: 'assist:settings-set-auto-send',
   settingsSetHideInFullScreen: 'assist:settings-set-hide-in-full-screen',
   settingsSetFavoriteApp: 'assist:settings-set-favorite-app',
@@ -2261,41 +2038,19 @@ export const IPC = {
   settingsSetRobeColor: 'assist:settings-set-robe-color',
   characterSetSize: 'assist:character-set-size',
   characterCastSpell: 'assist:character-cast-spell',
-  authSignIn: 'assist:auth-sign-in',
-  authCancel: 'assist:auth-cancel',
-  authSignOut: 'assist:auth-sign-out',
-  authRetry: 'assist:auth-retry',
-  chatSend: 'assist:chat-send',
-  chatStop: 'assist:chat-stop',
-  chatRetry: 'assist:chat-retry',
-  chatNew: 'assist:chat-new',
   claudeDesktopAsk: 'assist:claude-desktop-ask',
   claudeDesktopInstalled: 'assist:claude-desktop-installed',
   appUninstall: 'assist:app-uninstall',
-  appsGet: 'assist:apps-get',
-  appsSignIn: 'assist:apps-sign-in',
-  appsCancelSignIn: 'assist:apps-cancel-sign-in',
   appsOpen: 'assist:apps-open',
-  appsOpenPortal: 'assist:apps-open-portal',
-  atlassianGet: 'assist:atlassian-get',
-  atlassianSignIn: 'assist:atlassian-sign-in',
-  atlassianCancelSignIn: 'assist:atlassian-cancel-sign-in',
-  atlassianSignOut: 'assist:atlassian-sign-out',
-  atlassianRetry: 'assist:atlassian-retry',
-  atlassianFeed: 'assist:atlassian-feed',
-  atlassianMarkNotificationsRead: 'assist:atlassian-mark-notifications-read',
-  atlassianMarkRequestsRead: 'assist:atlassian-mark-requests-read',
-  atlassianSearch: 'assist:atlassian-search',
-  atlassianIssue: 'assist:atlassian-issue',
-  atlassianTransition: 'assist:atlassian-transition',
-  atlassianComment: 'assist:atlassian-comment',
-  atlassianLogWork: 'assist:atlassian-log-work',
-  atlassianArticles: 'assist:atlassian-articles',
-  atlassianProjectKeys: 'assist:atlassian-project-keys',
-  atlassianAsk: 'assist:atlassian-ask',
-  serviceDeskPcDetails: 'assist:service-desk-pc-details',
-  serviceDeskRaise: 'assist:service-desk-raise',
-  serviceDeskOpenMyRequests: 'assist:service-desk-open-my-requests',
+  googleGet: 'assist:google-get',
+  googleSignIn: 'assist:google-sign-in',
+  googleCancelSignIn: 'assist:google-cancel-sign-in',
+  googleSignOut: 'assist:google-sign-out',
+  mailGet: 'assist:mail-get',
+  mailMarkSeen: 'assist:mail-mark-seen',
+  mailSearch: 'assist:mail-search',
+  mailOpen: 'assist:mail-open',
+  mailOpenInGmail: 'assist:mail-open-in-gmail',
   updatesGet: 'assist:updates-get',
   updatesCheck: 'assist:updates-check',
   screensaverWake: 'assist:screensaver-wake',
@@ -2313,12 +2068,8 @@ export const IPC = {
   cornerChanged: 'assist:corner-changed',
   sizeChanged: 'assist:size-changed',
   clickThroughReset: 'assist:click-through-reset',
-  authStatus: 'assist:auth-status',
-  chatMessage: 'assist:chat-message',
-  chatReset: 'assist:chat-reset',
-  appsState: 'assist:apps-state',
-  atlassianState: 'assist:atlassian-state',
-  jiraFeed: 'assist:jira-feed',
+  googleState: 'assist:google-state',
+  mailFeed: 'assist:mail-feed',
   updateState: 'assist:update-state',
 } as const
 ```
@@ -2330,47 +2081,52 @@ name: a typo is a compile error instead of a message nobody hears.
 
 - `'assist:get-state'`: every name starts with `assist:`, so it can't clash with a channel that
   Electron or a library might use.
+- `bubbleDragHold` to `trickReady`: more from her own page: the mouse button still being held
+  while she's carried, a double-click to pet her, whether the pointer is over her, and a trick's
+  page being ready for its plan. They're explained where they're handled (see
+  [The bubble](4-bubble.md)).
+- `copyText`: puts text on the clipboard.
 - `notesClear`: empties the draft, for "Clear text box" in the settings menu.
-- `settingsSetAutoSend`: the settings menu's "Send in Claude automatically" switch.
-- `settingsSetFavoriteApp`: a star on a tile in the Apps list.
+- `settingsSetAutoSend`: the settings menu's "Send in Claude automatically" switch, and
+  `settingsSetHideInFullScreen` its "Hide in full-screen apps" one.
+- `settingsSetFavoriteApp`: a star on a tile on the Google apps page.
 - `settingsSetTheme`: the settings menu's "Light mode" switch.
-- `settingsSetHabits`: the menu's "Stand still" and "No idle animations" switches. The main process
-  saves the change and she does as it says straight away.
+- `settingsSetHabits`: the menu's "Stand still", "No idle animations" and "No hat" switches. The
+  main process saves the change and she does as it says straight away.
+- `settingsSetRobeColor`: a colour picked for her robe in the settings menu.
 - `characterSetSize`: the Smaller and Bigger buttons under Size in the settings menu. The main
   process resizes the character and saves the size.
 - `characterCastSpell`: a spell picked in the Spells menu. The main process closes the panel and
   she casts it.
+- `claudeDesktopAsk`, `claudeDesktopInstalled`: handing the draft to Claude Desktop, and whether
+  it's installed.
 - `appUninstall`: Settings → Uninstall.
-- `appsGet` to `appsOpenPortal`: the Apps list. Like the two chats' channels, they're only
-  answered when the tenant has a portal.
-- `atlassianGet` to `atlassianAsk`: Jira and Confluence (see
-  [Jira and the service desk](11-atlassian.md)), answered only when the tenant has `atlassian`.
-  `serviceDeskPcDetails` to `serviceDeskOpenMyRequests`: the service desk page, answered only when
-  the tenant lists request types.
+- `appsOpen`: a tile on the Google apps page.
+- `googleGet` to `mailOpenInGmail`: the Google sign-in and the Mail page (see
+  [Google sign-in and Mail](3-google.md)). They're always answered; without a Google client the
+  state is just `not-set-up` and the inbox `idle`.
 - `updatesGet`, `updatesCheck`: Check for updates in Settings, answered only when the tenant has
   `updates`.
 - `screensaverWake`: from the screen saver's pages, the user's back (the mouse moved, a click or a
-  key). It's the only channel the main process hears from pages other than the bubble's and the
-  panel's, and only from the screen saver's own windows (`ScreenSaver.wakeFrom()`).
-- `authSignIn` to `chatNew`, and `claudeDesktopAsk` and `claudeDesktopInstalled`: the first group
-  belongs to the built-in chat and the second to Claude Desktop. The main process only answers
-  the group the tenant uses (`registerIpc()` in `src/main/ipc.ts`).
+  key). The main process only takes it from the screen saver's own windows
+  (`ScreenSaver.wakeFrom()`).
 - `// main → renderer`: the channels from here on go the other way. `poseChanged` carries the
   character's pose (see `character.ts`) every time it changes, `sizeChanged` her size (a
-  `CharacterSize`) when it or the biggest she can be changes, `atlassianState` and `jiraFeed`
-  carry the Atlassian connection and the notifications and requests, and `updateState` how Check
-  for updates is going. `broadcast()` in `start()`
-  (`src/main/index.ts`) sends them to both windows, except three: `clickThroughReset`, which
-  `resetClickThrough()` in `src/main/bubble/windows.ts` sends only to the panel; `bubbleArrive`,
-  which `start()` sends only to the bubble; and `screensaverEnd`, which goes to each of the screen
-  saver's windows to say it's time for its scene to fade away (`end()` in the screen saver's
-  `open`, in `start()`).
+  `CharacterSize`) when it or the biggest she can be changes, `googleState` and `mailFeed` the
+  Google sign-in and the inbox, and `updateState` how Check for updates is going. `broadcast()` in
+  `start()` (`src/main/index.ts`) sends most of them to both windows; `hatChanged` and
+  `robeColorChanged` go to both too, straight from their handlers in `src/main/ipc.ts`. The rest
+  go only where they're needed: `clickThroughReset` to the panel (`resetClickThrough()` in
+  `src/main/bubble/windows.ts`); `bubbleArrive`, `gaze` and `occlude` to the bubble;
+  `familiarSees` to her cat's window and `trickPlan` to a trick's; and `screensaverEnd` to each of
+  the screen saver's windows, to say it's time for its scene to fade away (`end()` in the screen
+  saver's `open`, in `start()`).
 
 ### `AssistApi`
 
 <!-- code: apps/desktop/src/shared/ipc.ts#AssistApi -->
 
-[`src/shared/ipc.ts`, lines 127–327](../../apps/desktop/src/shared/ipc.ts#L127-L327)
+[`src/shared/ipc.ts`, lines 91–246](../../apps/desktop/src/shared/ipc.ts#L91-L246)
 
 ```ts
 /** The API the preload exposes to renderers as `window.assist`. */
@@ -2415,16 +2171,15 @@ export interface AssistApi {
   settings: {
     get(): Promise<Settings>
     setAutoStart(enabled: boolean): Promise<Settings>
-    setEffort(effort: Effort): Promise<Settings>
     setAutoSend(autoSend: boolean): Promise<Settings>
     setHideInFullScreen(hide: boolean): Promise<Settings>
-    /** Stars an app in the Apps list (it moves to the top), or takes its star away. */
+    /** Stars a Google app on the apps page (it moves to the top), or takes its star away. */
     setFavoriteApp(id: string, favorite: boolean): Promise<Settings>
     /** Light or dark mode for all of Desktop Wizard; saved. */
     setTheme(theme: Theme): Promise<Settings>
     /** Whether she stands still, and whether she does her idle animations; saved. */
     setHabits(habits: Partial<Habits>): Promise<Settings>
-    /** Her robe's colour (`#rrggbb`), or null for the company's; saved, and she changes at once. */
+    /** Her robe's colour (`#rrggbb`), or null for the accent colour; saved, she changes at once. */
     setRobeColor(color: string | null): Promise<Settings>
   }
   character: {
@@ -2432,15 +2187,6 @@ export interface AssistApi {
     setSize(scale: number): Promise<CharacterSize>
     /** Casts one of her spells: the panel closes so it can be seen. */
     castSpell(spell: Spell): Promise<void>
-  }
-  auth: {
-    /** Opens JumpCloud in the browser; progress arrives through `onAuthStatus`. */
-    signIn(): Promise<void>
-    /** Stops waiting for a sign-in started in the browser. */
-    cancel(): Promise<void>
-    signOut(): Promise<void>
-    /** Tries again to renew a saved sign-in that couldn't reach JumpCloud. */
-    retry(): Promise<void>
   }
   claudeDesktop: {
     /**
@@ -2451,67 +2197,36 @@ export interface AssistApi {
     /** Whether Claude Desktop is installed on this PC (anything handles claude:// links). */
     isInstalled(): Promise<boolean>
   }
-  /** The built-in chat (only when the tenant's `chatApp` is `built-in`). */
-  chat: {
-    /** Sends the draft text plus the draft's attached screenshots. */
-    send(text: string): Promise<SendResult>
-    stop(): Promise<void>
-    retry(): Promise<void>
-    newConversation(): Promise<void>
-  }
-  /** The user's JumpCloud portal apps (only when the tenant has a `portal`). */
+  /** The Google apps page. */
   apps: {
-    /** The list as it stands; loads it first if needed, or again with `refresh`. */
-    get(refresh?: boolean): Promise<AppsState>
-    /** Connects Desktop Wizard to the portal, in the browser; progress via onAppsState. */
-    signIn(): Promise<void>
-    cancelSignIn(): Promise<void>
-    /** Opens the app in the default browser (signed in through the portal). */
-    open(id: string): Promise<boolean>
-    openPortal(): Promise<void>
+    /**
+     * Opens one of Google's apps in the default browser, in the signed-in Google account if there
+     * is one, and closes the panel.
+     */
+    open(id: GoogleAppId): Promise<void>
   }
-  /** Jira and Confluence (only when the tenant has `atlassian`). */
-  atlassian: {
-    get(): Promise<AtlassianState>
-    /** Connects to Atlassian in the browser; progress via onAtlassianState. */
+  /** Signing in with Google (only when the tenant has a Google client ID). */
+  google: {
+    get(): Promise<GoogleState>
+    /** Opens Google's sign-in page in the browser; progress arrives through onGoogleState. */
     signIn(): Promise<void>
+    /** Stops waiting for a sign-in started in the browser. */
     cancelSignIn(): Promise<void>
-    /** Forgets the connection. */
+    /** Forgets the sign-in, here and at Google. */
     signOut(): Promise<void>
-    /** Tries the saved connection again after an error. */
-    retry(): Promise<void>
-    /** Notifications and the user's IT requests; checked again first with `refresh`. */
-    feed(refresh?: boolean): Promise<JiraFeed>
-    /** Marks one notification (by its id), or all of them, as seen. */
-    markNotificationsRead(id?: string): Promise<JiraFeed>
-    /** Marks what's new on one request (or all of them) as seen. */
-    markRequestsRead(key?: string): Promise<JiraFeed>
-    search(query: string): Promise<SearchResult>
-    issue(key: string): Promise<IssueResult>
-    transition(key: string, transitionId: string): Promise<IssueResult>
-    comment(key: string, body: string): Promise<IssueResult>
-    /** Jira's format: "30m", "1h 30m", "2d". */
-    logWork(key: string, timeSpent: string): Promise<IssueResult>
-    /** How-to pages about what the user is typing in a new request. */
-    articles(text: string): Promise<ConfluencePage[]>
-    /** The Jira projects' keys, or null if they can't be listed (e.g. not connected). */
-    projectKeys(): Promise<string[] | null>
-    /**
-     * Asks Claude about the issue, with its details: in Claude Desktop (the panel closes), or the
-     * chat in the panel.
-     */
-    ask(key: string, prompt: IssuePrompt): Promise<AskAboutIssueResult>
   }
-  /** Raising IT requests (only when the tenant's service desk lists request types). */
-  serviceDesk: {
-    /** What "Include PC details" adds. */
-    pcDetails(): Promise<string>
-    /**
-     * Opens the portal's form for the request, filled in, with the text box's screenshots on the
-     * clipboard to paste. Closes the panel if it worked.
-     */
-    raise(request: NewRequest): Promise<RaiseResult>
-    openMyRequests(): Promise<void>
+  /** The Gmail inbox, read-only (while signed in with Google). */
+  mail: {
+    /** The inbox as it stands; checked again first with `refresh`. */
+    get(refresh?: boolean): Promise<MailFeed>
+    /** The Mail page has been looked at: nothing in it is new any more. */
+    markSeen(): Promise<MailFeed>
+    /** Searches all the user's mail, as Gmail's search box does. */
+    search(query: string): Promise<MailSearchResult>
+    /** An email, as text. */
+    open(id: string): Promise<MailOpenResult>
+    /** Opens the email's conversation in Gmail, in the browser, and closes the panel. */
+    openInGmail(threadId: string): Promise<boolean>
   }
   /** Settings → Check for updates (only when the tenant has `updates`). */
   updates: {
@@ -2535,7 +2250,7 @@ export interface AssistApi {
   }
   /** The screen saver is ending: time for its scene to fade away (its pages). */
   onScreensaverEnd(callback: () => void): () => void
-  /** Her robe's colour was changed in Settings (null: the company's again). */
+  /** Her robe's colour was changed in Settings (null: the accent colour again). */
   onRobeColorChanged(callback: (color: string | null) => void): () => void
   /** Settings → No hat was flipped (true: her hat's off): her windows. */
   onHatChanged(callback: (noHat: boolean) => void): () => void
@@ -2565,13 +2280,9 @@ export interface AssistApi {
   onSizeChanged(callback: (size: CharacterSize) => void): () => void
   /** The panel was just shown with click-through reset; `pointer` is where the mouse is now. */
   onClickThroughReset(callback: (pointer: Point) => void): () => void
-  onAuthStatus(callback: (status: AuthStatus) => void): () => void
-  /** A message was added or changed (streamed text arrives this way). */
-  onChatMessage(callback: (message: ChatMessage) => void): () => void
-  onChatReset(callback: () => void): () => void
-  onAppsState(callback: (state: AppsState) => void): () => void
-  onAtlassianState(callback: (state: AtlassianState) => void): () => void
-  onJiraFeed(callback: (feed: JiraFeed) => void): () => void
+  onGoogleState(callback: (state: GoogleState) => void): () => void
+  /** The inbox changed (checked in the background, or seen). */
+  onMailFeed(callback: (feed: MailFeed) => void): () => void
   onUpdateState(callback: (state: UpdateState) => void): () => void
 }
 ```
@@ -2579,13 +2290,11 @@ export interface AssistApi {
 <!-- /code -->
 
 The API a page sees as `window.assist`. Each method maps onto one channel in `IPC`. Related calls
-are grouped into nested objects (`notes`, `screenshots`, `settings`, `character`, `auth`,
-`claudeDesktop`, `chat`, `apps`, `atlassian`, `serviceDesk`, `updates`, `screensaver`), which is
-only for readability. Every page
-gets all of them, but `auth` and `chat` only work with the built-in chat, `claudeDesktop` only with
-Claude Desktop, `apps` only when the tenant has a portal, `atlassian` only when it has an Atlassian
-site, `serviceDesk` only when it lists request types, and `updates` only when it has `updates`; the
-panel checks `branding` to know which to call.
+are grouped into nested objects (`notes`, `screenshots`, `settings`, `character`,
+`claudeDesktop`, `apps`, `google`, `mail`, `updates`, `screensaver`), which is only for
+readability. Every page gets all of them, but `google` and `mail` only work when the tenant has a
+Google client, and `updates` only when it has `updates`; the panel checks `branding` to know which
+to call.
 
 - `getState(): Promise<AppState>`: called once when a page loads (`useAssistState()`).
 - `bubbleClick(pressedAt?: number): void`: this and the next three are fire-and-forget calls into
@@ -2600,9 +2309,9 @@ panel checks `branding` to know which to call.
   `setIgnoreMouseEvents()`.
 - `invokeAction(id: CommandActionId): Promise<ActionResult>`: runs a command action; only command
   ids are allowed (see `CommandActionId`).
-- `openExternal(url: string): Promise<void>`: opens a link from one of Claude's replies. The main
-  process only accepts web (`http:`, `https:`) and email (`mailto:`) addresses (`ExternalUrl` in
-  `src/main/ipc.ts`).
+- `openExternal(url: string): Promise<void>`: opens a link, such as Claude's download page or
+  **More from Google**. The main process only accepts web (`http:`, `https:`) and email
+  (`mailto:`) addresses (`ExternalUrl` in `src/main/ipc.ts`).
 - `setText(text: string): void`: sent on every keystroke, so it doesn't wait for an answer.
   `NotesStore` saves the draft to disk about half a second after typing stops.
 - `clear(): Promise<Notes>`: empties the text and removes the attachments from the draft, and
@@ -2610,13 +2319,16 @@ panel checks `branding` to know which to call.
 - `thumbnail(path: string): Promise<string | null>`: returns the preview as a _data URL_, the
   image encoded into a `data:image/...` string. The page can't load files from disk itself; its
   Content-Security-Policy (`index.html`) only allows images from the app or from data URLs.
-- `setEffort(effort: Effort)`, `setAutoSend(autoSend: boolean)`: save the response style (built-in
-  chat) or "Send in Claude automatically" (Claude Desktop), and return the settings as they now
-  are, like the other `settings` calls. `setFavoriteApp(id, favorite)` does the same for a star
-  in the Apps list, and `setTheme(theme)` for light or dark mode.
-- `setHabits(habits: Partial<Habits>): Promise<Settings>`: as its comment says, whether she stands
-  still and whether she does her idle animations, saved; either or both at once. She does as it
-  says at once, not only after a restart.
+- `setAutoSend(autoSend: boolean)`: saves "Send in Claude automatically", and returns the settings
+  as they now are, like the other `settings` calls. `setHideInFullScreen(hide)` does the same for
+  Hide in full-screen apps, `setFavoriteApp(id, favorite)` for a star on the Google apps page, and
+  `setTheme(theme)` for light or dark mode.
+- `setHabits(habits: Partial<Habits>): Promise<Settings>`: whether she stands still, whether she
+  does her idle animations and whether she wears her hat, saved; any of them at once. She does as
+  it says at once, not only after a restart. (Its comment mentions only the first two.)
+- `setRobeColor(color: string | null): Promise<Settings>`: as its comment says, her robe's colour
+  as `#rrggbb`, or `null` for the accent colour again; saved, and she changes at once, through
+  `onRobeColorChanged` in both windows.
 - `character.setSize(scale: number): Promise<CharacterSize>`: as its comment says, makes the
   character `scale` times her usual size, which must be one of `CHARACTER_SIZES` (the main process
   refuses any other number), and saves it. The answer is her size as it now is, which may be
@@ -2626,39 +2338,28 @@ panel checks `branding` to know which to call.
 - `character.castSpell(spell: Spell): Promise<void>`: as its comment says, casts one of her spells
   (`Spell` in `spells.ts`, above), and the panel closes so it can be seen. There's no answer: what
   she does next arrives as her pose changes, like anything else she does.
-- `signIn(): Promise<void>`: resolves straight away, because signing in happens in the browser
-  and can take minutes. Progress arrives through `onAuthStatus`.
-- `ask(text: string): Promise<AskResult>`: like `chat.send()`, only the text is passed; the main
-  process takes the screenshots from its own copy of the draft. It resolves once Claude Desktop
-  has been asked to open; sending the question there carries on in the main process afterwards,
-  and there's no reply to wait for, because the conversation carries on in Claude Desktop.
+- `ask(text: string): Promise<AskResult>`: only the text is passed; the main process takes the
+  screenshots from its own copy of the draft. It resolves once Claude Desktop has been asked to
+  open; sending the question there carries on in the main process afterwards, and there's no reply
+  to wait for, because the conversation carries on in Claude Desktop.
 - `isInstalled(): Promise<boolean>`: whether anything on the PC opens `claude://` links. The
   panel asks each time it opens, to warn before anything is typed.
-- `send(text: string): Promise<SendResult>`: sends the draft. The promise only says whether it
-  was accepted; Claude's reply streams in through `onChatMessage`.
-- `get(refresh?: boolean): Promise<AppsState>`: the Apps list. The first call loads it (which can
-  take a few seconds), later ones return the list already loaded unless `refresh` is true.
-- `apps.signIn(): Promise<void>`: like `auth.signIn()`, resolves straight away; connecting happens
-  in the browser and progress arrives through `onAppsState`.
-- `open(id: string): Promise<boolean>`: asks the main process to open the app in the browser.
-  `false` means it had no link for it.
-- `atlassian.signIn()`, `retry()`: like `apps.signIn()`, resolve straight away; progress arrives
-  through `onAtlassianState`.
-- `feed(refresh?: boolean): Promise<JiraFeed>`: the notifications and requests, checked again
-  first with `refresh` (or if the last check is over a minute old). The answer also arrives
-  through `onJiraFeed`, like every other change.
-- `markNotificationsRead(id?: string): Promise<JiraFeed>`: as its comment says, marks one
-  notification (by its id) as seen, which the Jira page does when one is opened, or all of them
-  without an id, which the panel does when the Jira page closes. `markRequestsRead(key?)` does the
-  same for the user's IT requests.
-- `transition()`, `comment()`, `logWork()`: each answers with the issue as it is after the change
-  (`IssueResult`).
-- `projectKeys()`: the keys of the Jira projects the user can see, so the text box only offers to
-  open real issue keys; `null` when they aren't known.
-- `ask(key, prompt)`: as its comment says, asks Claude about an issue with its details, in Claude
-  Desktop or the built-in chat.
-- `serviceDesk.raise(request: NewRequest)`: as the comment says, opens the portal's form, filled
-  in. Like `claudeDesktop.ask()`, the screenshots come from the main process's copy of the draft.
+- `apps.open(id: GoogleAppId): Promise<void>`: as its comment says, opens one of Google's apps in
+  the browser, in the signed-in Google account if there is one, and closes the panel. Only an
+  app's ID goes over, never an address (see `googleApps.ts`, below).
+- `google.get()`: the sign-in's state. `signIn()` resolves straight away, because signing in
+  happens in the browser and can take minutes; progress arrives through `onGoogleState`.
+  `cancelSignIn()` stops waiting for the browser, and `signOut()` forgets the sign-in here and at
+  Google (see [Google sign-in and Mail](3-google.md)).
+- `mail.get(refresh?: boolean): Promise<MailFeed>`: the inbox. As its comment says, `refresh`
+  checks it again first; without it, it's still checked again if the last check is more than 20
+  seconds old. The answer also arrives through `onMailFeed`, like every other change.
+- `markSeen()`: as its comment says, the Mail page has been looked at, so nothing in it is new any
+  more. The panel calls it as the Mail page opens and again as it closes.
+- `search(query)`, `open(id)`: as their comments say, a search of all the user's mail, and one
+  email as text. Each answers with the result or a message saying what went wrong.
+- `openInGmail(threadId)`: as its comment says, opens the email's conversation in Gmail, in the
+  browser, and closes the panel. `false` if nobody's signed in.
 - `updates.check(): Promise<UpdateState>`: as the comment says, checks for a newer release and
   installs it, but returns straight away, already `checking`; progress arrives through
   `onUpdateState`. If there's an update, the app closes and starts again as the new version.
@@ -2668,6 +2369,9 @@ panel checks `branding` to know which to call.
   answers by telling every page to fade away.
 - `onScreensaverEnd(callback: () => void): () => void`: as its comment says, the screen saver is
   ending, so its scene should fade away; only its pages listen.
+- `onRobeColorChanged`, `onHatChanged`: as their comments say, her robe's colour or her hat changed
+  in Settings, so she's drawn again. `onGaze`, `onFamiliarSees`, `onTrickPlan` and `onOcclude`
+  serve her own page, her cat's and her tricks' (see [The bubble](4-bubble.md)).
 - `onModeChanged(callback: (mode: Mode) => void): () => void`: each `on...` method starts
   listening and returns a function that stops. That suits React's `useEffect`, whose cleanup
   step can simply call it (see `useAssistState()`).
@@ -2683,13 +2387,15 @@ panel checks `branding` to know which to call.
 - `onClickThroughReset(callback: (pointer: Point) => void): () => void`: `pointer` is the mouse
   position relative to the panel window, so the page can decide at once whether the pointer is
   over real UI.
+- `onGoogleState`, `onMailFeed`: every change of the Google sign-in, and of the inbox (checked in
+  the background, or seen).
 
 ## `src/shared/format.ts`: screenshot labels and times
 
 Two small text helpers. `AttachmentChip.tsx` uses `screenshotLabel()` for the label on each
-screenshot chip in the text box, and the Jira and service desk pages use `timeAgo()` to say when
-something happened. The file has no Electron or React code in it, and `tests/format.test.ts`
-tests it directly. It's short, so here it is whole.
+screenshot chip in the text box, and the Mail page uses `timeAgo()` to say when each email
+arrived. The file has no Electron or React code in it, and `tests/format.test.ts` tests it
+directly. It's short, so here it is whole.
 
 ### `screenshotLabel()` and `timeAgo()`
 
@@ -2759,49 +2465,205 @@ date and time for older ones.
 - "just now" under a minute, then minutes, hours, and days for up to a week.
 - After a week, the date (`12 Sep`), with the year only if it isn't this year (`12 Sep 2025`).
 
-## `src/shared/claudeDesktop.ts`: where to get Claude Desktop
+## `src/shared/claudeDesktop.ts`: where to get Claude Desktop, and how long a question can be
 
-One constant for the Claude Desktop hand-over. The rest of that feature is in the main process
-(`src/main/claudeDesktop.ts`, see [Claude Desktop](9-claude-desktop.md)), but a page can't import
-main-process files, so the one value the panel needs lives here.
+The parts of the Claude Desktop hand-over that both sides need. The rest of that feature is in the
+main process (`src/main/claudeDesktop.ts`, see [Claude Desktop](8-claude-desktop.md)), but a page
+can't import main-process files, so what the panel needs too lives here.
 
-### `CLAUDE_DOWNLOAD_PAGE`
+### The whole file
 
 <!-- code: apps/desktop/src/shared/claudeDesktop.ts -->
 
-[`src/shared/claudeDesktop.ts`, lines 1–4](../../apps/desktop/src/shared/claudeDesktop.ts#L1-L4)
+[`src/shared/claudeDesktop.ts`, lines 1–20](../../apps/desktop/src/shared/claudeDesktop.ts#L1-L20)
 
 ```ts
-// Claude Desktop, which questions are handed to when the tenant's `chatApp` is `claude-desktop`.
+// Claude Desktop, which the Ask page's questions are handed to (main/claudeDesktop.ts opens it).
 
 /** Where people get Claude Desktop when it isn't installed (IT may install it for them instead). */
 export const CLAUDE_DOWNLOAD_PAGE = 'https://claude.com/download'
+
+/** Claude Desktop cuts a `q` prompt off at about 14,000 characters, so stay under that. */
+export const MAX_PROMPT_LENGTH = 12_000
+
+/**
+ * The text box's draft with `question` added after what's already there (an email, say, from
+ * Mail's Ask about it), cut short at its end to fit in MAX_PROMPT_LENGTH. What they'd already
+ * written is never cut: if there's hardly room left after it, the question goes in whole, and
+ * asking says it's too long.
+ */
+export function addToDraft(draft: string, question: string): string {
+  const before = draft.trim() ? `${draft.trimEnd()}\n\n` : ''
+  const room = MAX_PROMPT_LENGTH - before.length
+  const fits = question.length <= room || room < 500
+  return before + (fits ? question : `${question.slice(0, room - 1)}…`)
+}
 ```
 
 <!-- /code -->
 
-Anthropic's download page for Claude Desktop. When the panel finds that Claude Desktop isn't
-installed, it shows a banner with a **Download** button that opens this page in the browser
-(`window.assist.openExternal()`, which allows `https:` links). On company PCs IT may install
-Claude Desktop instead, which is why the banner suggests asking IT first.
+Anthropic's download page for Claude Desktop. Questions are always answered in Claude Desktop, so
+when the panel finds that it isn't installed (as the panel opens, or when asking fails with
+`not-installed`), it shows a banner saying so, with a **Download** button that opens this page in
+the browser (`window.assist.openExternal()`, which allows `https:` links). As the comment says,
+someone may also have had Claude Desktop installed for them instead, by whoever looks after their
+PC.
 
-## `src/shared/apps.ts`: the order of the Apps list
+`MAX_PROMPT_LENGTH = 12_000`: the longest question Claude Desktop is handed. Its link cuts a
+prompt off at about 14,000 characters, so a longer one would arrive with its end missing and no
+warning; 12,000 leaves a margin. The main process refuses anything longer (`too-long`, see
+[`ClaudeDesktop.ask()`](8-claude-desktop.md#claudedesktopask)), and `addToDraft()` uses it too.
 
-One small function about the Apps list that doesn't need the main process. It's in `src/shared`
-so `tests/portalApps.test.ts` can test it without a page.
+`addToDraft()`: what **Ask Claude about it** on an email puts in the text box (`askAbout` in
+`PanelView.tsx`).
+
+- `before`: if the box already has something in it, that text with a blank line after it
+  (`trimEnd()` drops any spaces or blank lines at its end first); otherwise nothing.
+- `room`: how much of `MAX_PROMPT_LENGTH` is left after it.
+- `fits`: the question goes in whole if it fits, or if there's hardly any room left (under 500
+  characters, too little for a useful question). Then asking says it's too long, and the user can
+  shorten their own text.
+- Otherwise the question is cut to fill the room exactly, ending in `…` so it's plain that some
+  was left out. Only the question is ever cut, never what they'd written themselves: the
+  question's end is the email's body, which is still in Gmail.
+
+## `src/shared/googleApps.ts`: Google's apps
+
+The Google apps page: Google's apps, each opened in the browser. As the comment at the top of the
+file says, both sides need the list: the page (`GoogleAppsPage.tsx`) to show the tiles, and the
+main process to open them. The page only ever sends an app's ID (`window.assist.apps.open(id)`);
+the main process looks the address up here, so the page can't use it to open anything else. With
+a Google account signed in (for Mail), each app opens in that account, which matters when the
+browser is signed in to several. Without one, it opens in whatever account the browser is using.
+`tests/googleApps.test.ts` checks the list and both functions.
+
+### `GoogleApp` and `GOOGLE_APPS`
+
+<!-- code: apps/desktop/src/shared/googleApps.ts#GoogleApp,GOOGLE_APPS -->
+
+[`src/shared/googleApps.ts`, lines 1–31](../../apps/desktop/src/shared/googleApps.ts#L1-L31)
+
+```ts
+// The Google apps page: Google's apps, each opened in the browser. With a Google account signed in
+// (for Mail), each opens in that account (`authuser`), which matters when the browser is signed in
+// to several. Shared by the page (which shows them) and the main process (which opens them).
+
+export interface GoogleApp {
+  id: string
+  name: string
+  /** Its address on the web. */
+  url: string
+}
+
+/** In the order the page shows them, before the starred ones are put first. */
+export const GOOGLE_APPS = [
+  { id: 'gmail', name: 'Gmail', url: 'https://mail.google.com/mail/' },
+  { id: 'calendar', name: 'Calendar', url: 'https://calendar.google.com/calendar/' },
+  { id: 'drive', name: 'Drive', url: 'https://drive.google.com/' },
+  { id: 'docs', name: 'Docs', url: 'https://docs.google.com/document/' },
+  { id: 'sheets', name: 'Sheets', url: 'https://docs.google.com/spreadsheets/' },
+  { id: 'slides', name: 'Slides', url: 'https://docs.google.com/presentation/' },
+  { id: 'forms', name: 'Forms', url: 'https://docs.google.com/forms/' },
+  { id: 'meet', name: 'Meet', url: 'https://meet.google.com/' },
+  { id: 'chat', name: 'Chat', url: 'https://chat.google.com/' },
+  { id: 'keep', name: 'Keep', url: 'https://keep.google.com/' },
+  { id: 'photos', name: 'Photos', url: 'https://photos.google.com/' },
+  { id: 'contacts', name: 'Contacts', url: 'https://contacts.google.com/' },
+  { id: 'maps', name: 'Maps', url: 'https://www.google.com/maps/' },
+  { id: 'youtube', name: 'YouTube', url: 'https://www.youtube.com/' },
+  { id: 'news', name: 'News', url: 'https://news.google.com/' },
+  { id: 'translate', name: 'Translate', url: 'https://translate.google.com/' },
+  { id: 'search', name: 'Search', url: 'https://www.google.com/' },
+] as const satisfies readonly GoogleApp[]
+```
+
+<!-- /code -->
+
+- `GoogleApp`: one app: its ID, its name on the tile, and its address on the web.
+- `GOOGLE_APPS`: the 17 apps, as its comment says in the order the page shows them before the
+  starred ones are put first. Every address is on one of Google's own `https` sites, which a test
+  checks. The tiles' pictures aren't here: `GoogleAppsPage.tsx` draws each as a plain icon on a
+  colour of its own, not Google's logos.
+- `as const satisfies readonly GoogleApp[]`: `satisfies` checks every entry is a `GoogleApp`,
+  and `as const` keeps each `id` as its exact string, which the next line needs.
+
+### `GoogleAppId` and `GOOGLE_APP_IDS`
+
+<!-- code: apps/desktop/src/shared/googleApps.ts#GoogleAppId,GOOGLE_APP_IDS -->
+
+[`src/shared/googleApps.ts`, lines 33–35](../../apps/desktop/src/shared/googleApps.ts#L33-L35)
+
+```ts
+export type GoogleAppId = (typeof GOOGLE_APPS)[number]['id']
+
+export const GOOGLE_APP_IDS = GOOGLE_APPS.map((app) => app.id) as [GoogleAppId, ...GoogleAppId[]]
+```
+
+<!-- /code -->
+
+- `GoogleAppId`: the type of an app's ID, `'gmail' | 'calendar' | ... | 'search'`, worked out
+  from the list. `AssistApi.apps.open()` takes only these, and the tiles' icons in
+  `GoogleAppsPage.tsx` are a `Record<GoogleAppId, ...>`, so adding an app without an icon is a
+  compile error.
+- `GOOGLE_APP_IDS`: the same IDs as a real array, for the check at runtime: the main process's
+  handler for `assist:apps-open` takes `z.enum(GOOGLE_APP_IDS)`. `z.enum()` wants a list with at
+  least one entry, which is what `as [GoogleAppId, ...GoogleAppId[]]` tells TypeScript (`map()`
+  alone gives a plain array, which could be empty).
+
+### `MORE_GOOGLE_APPS`
+
+<!-- code: apps/desktop/src/shared/googleApps.ts#MORE_GOOGLE_APPS -->
+
+[`src/shared/googleApps.ts`, lines 37–38](../../apps/desktop/src/shared/googleApps.ts#L37-L38)
+
+```ts
+/** All of Google's apps and services, for "More from Google". */
+export const MORE_GOOGLE_APPS = 'https://about.google/products/'
+```
+
+<!-- /code -->
+
+As its comment says, Google's page of all its apps and services, for **More from Google** at the
+end of the page. It opens through `window.assist.openExternal()`, like any web link.
+
+### `googleAppUrl()`
+
+<!-- code: apps/desktop/src/shared/googleApps.ts#googleAppUrl -->
+
+[`src/shared/googleApps.ts`, lines 40–46](../../apps/desktop/src/shared/googleApps.ts#L40-L46)
+
+```ts
+/** The app's address, in the signed-in account if there is one. */
+export function googleAppUrl(app: GoogleApp, email: string | null): string {
+  if (!email) return app.url
+  const url = new URL(app.url)
+  url.searchParams.set('authuser', email)
+  return url.href
+}
+```
+
+<!-- /code -->
+
+An app's address, as its comment says, in the signed-in account if there is one. The main process
+calls it with the address of whoever is signed in to Google (`GoogleAccount.user`), or `null`.
+
+- `url.searchParams.set('authuser', email)`: Google's sites take `authuser` to pick which of the
+  browser's signed-in accounts to use. An address works as well as an account's number, and
+  unlike a number it doesn't depend on the order the browser signed in. `URL` encodes it properly,
+  and keeps whatever the address already had.
 
 ### `orderApps()`
 
-<!-- code: apps/desktop/src/shared/apps.ts#orderApps -->
+<!-- code: apps/desktop/src/shared/googleApps.ts#orderApps -->
 
-[`src/shared/apps.ts`, lines 3–13](../../apps/desktop/src/shared/apps.ts#L3-L13)
+[`src/shared/googleApps.ts`, lines 48–58](../../apps/desktop/src/shared/googleApps.ts#L48-L58)
 
 ```ts
 /**
- * The apps in the order the Apps list shows them: the starred ones first, then the rest, each
- * keeping the order they came in (by name).
+ * The apps in the order the page shows them: the starred ones first, then the rest, each keeping
+ * the order they came in.
  */
-export function orderApps(apps: PortalApp[], favorites: string[]): PortalApp[] {
+export function orderApps<T extends { id: string }>(apps: readonly T[], favorites: string[]): T[] {
   const starred = new Set(favorites)
   return [
     ...apps.filter((app) => starred.has(app.id)),
@@ -2812,60 +2674,16 @@ export function orderApps(apps: PortalApp[], favorites: string[]): PortalApp[] {
 
 <!-- /code -->
 
-The order `AppsList` shows the apps in: the starred ones first, then the rest. The main process
-already sorts the list by name, and both groups keep that order, so the starred apps are
-alphabetical among themselves too.
+The order the page shows the apps in, as its comment says: the starred ones first, then the rest,
+both keeping the list's own order.
 
+- `<T extends { id: string }>`: any kind of item with an `id`, which keeps the function easy to
+  test with plain objects.
 - `new Set(favorites)`: a `Set` answers "is this ID starred?" (`has`) without searching the whole
   list each time.
 - `[...apps.filter(...), ...apps.filter(...)]`: the starred apps, then the others, joined into one
-  new list. The list it was given isn't changed.
-
-## `src/shared/jira.ts`: issue keys
-
-Jira issue keys, which, as the comment at the top says, both the main process and the panel need:
-the panel to offer an **Open** button for keys typed in the text box, and the main process to
-check keys and build links. The file is short, so here it is whole.
-
-### `ISSUE_KEY`, `findIssueKeys()`, `isIssueKey` and `browseUrl()`
-
-<!-- code: apps/desktop/src/shared/jira.ts -->
-
-[`src/shared/jira.ts`, lines 1–17](../../apps/desktop/src/shared/jira.ts#L1-L17)
-
-```ts
-// Jira issue keys, used by the main process and the panel alike.
-
-/** Jira issue keys in text: a project key, a dash and a number ("ISD-1234"). */
-const ISSUE_KEY = /\b[A-Z][A-Z0-9_]{1,9}-\d{1,7}\b/g
-
-/** The issue keys in the text, first to last, each once. */
-export function findIssueKeys(value: string, limit = 3): string[] {
-  return [...new Set(value.match(ISSUE_KEY) ?? [])].slice(0, limit)
-}
-
-export const isIssueKey = (value: string): boolean =>
-  /^[A-Z][A-Z0-9_]{1,9}-\d{1,7}$/.test(value.trim())
-
-/** The issue's page in Jira. */
-export function browseUrl(site: string, key: string): string {
-  return `${new URL(site).origin}/browse/${encodeURIComponent(key)}`
-}
-```
-
-<!-- /code -->
-
-- `ISSUE_KEY`: a key is a project key (a capital letter, then 1 to 9 more capitals, digits or
-  `_`), a dash and a number, such as `ISD-1234`. `\b` at each end means a whole word, so
-  `myISD-12` or `ISD-123x` don't count. `g` finds every match, not just the first.
-- `findIssueKeys(value, limit)`: the keys in the text, each once and at most three.
-  `new Set(...)` drops repeats while keeping the first-to-last order, and `[...]` turns it back
-  into a list. `?? []` covers `match()` finding nothing (it returns `null` then).
-- `isIssueKey(value)`: whether the whole text is one key. `^` and `$` pin the pattern to the
-  start and end. The main process checks the same pattern (`IssueKey` in `src/main/ipc.ts`).
-- `browseUrl(site, key)`: the issue's page in Jira, such as
-  `https://morsemicro.atlassian.net/browse/ISD-1234`. `encodeURIComponent` keeps the key from
-  changing the address, whatever it holds.
+  new list. The list it was given isn't changed. A star for an app that's no longer in the list
+  (saved by an older version, say) simply matches nothing.
 
 ## `src/preload/index.ts`: the bridge to the page
 
@@ -2920,7 +2738,7 @@ listening. Every `on...` method in `api` uses it.
 
 <!-- code: apps/desktop/src/preload/index.ts#api -->
 
-[`src/preload/index.ts`, lines 12–128](../../apps/desktop/src/preload/index.ts#L12-L128)
+[`src/preload/index.ts`, lines 12–96](../../apps/desktop/src/preload/index.ts#L12-L96)
 
 ```ts
 const api: AssistApi = {
@@ -2951,7 +2769,6 @@ const api: AssistApi = {
   settings: {
     get: () => ipcRenderer.invoke(IPC.settingsGet),
     setAutoStart: (enabled) => ipcRenderer.invoke(IPC.settingsSetAutoStart, enabled),
-    setEffort: (effort) => ipcRenderer.invoke(IPC.settingsSetEffort, effort),
     setAutoSend: (autoSend) => ipcRenderer.invoke(IPC.settingsSetAutoSend, autoSend),
     setHideInFullScreen: (hide) => ipcRenderer.invoke(IPC.settingsSetHideInFullScreen, hide),
     setTheme: (theme) => ipcRenderer.invoke(IPC.settingsSetTheme, theme),
@@ -2964,52 +2781,25 @@ const api: AssistApi = {
     setSize: (scale) => ipcRenderer.invoke(IPC.characterSetSize, scale),
     castSpell: (spell) => ipcRenderer.invoke(IPC.characterCastSpell, spell),
   },
-  auth: {
-    signIn: () => ipcRenderer.invoke(IPC.authSignIn),
-    cancel: () => ipcRenderer.invoke(IPC.authCancel),
-    signOut: () => ipcRenderer.invoke(IPC.authSignOut),
-    retry: () => ipcRenderer.invoke(IPC.authRetry),
-  },
   claudeDesktop: {
     ask: (text) => ipcRenderer.invoke(IPC.claudeDesktopAsk, text),
     isInstalled: () => ipcRenderer.invoke(IPC.claudeDesktopInstalled),
   },
-  chat: {
-    send: (text) => ipcRenderer.invoke(IPC.chatSend, text),
-    stop: () => ipcRenderer.invoke(IPC.chatStop),
-    retry: () => ipcRenderer.invoke(IPC.chatRetry),
-    newConversation: () => ipcRenderer.invoke(IPC.chatNew),
-  },
   apps: {
-    get: (refresh) => ipcRenderer.invoke(IPC.appsGet, refresh ?? false),
-    signIn: () => ipcRenderer.invoke(IPC.appsSignIn),
-    cancelSignIn: () => ipcRenderer.invoke(IPC.appsCancelSignIn),
     open: (id) => ipcRenderer.invoke(IPC.appsOpen, id),
-    openPortal: () => ipcRenderer.invoke(IPC.appsOpenPortal),
   },
-  atlassian: {
-    get: () => ipcRenderer.invoke(IPC.atlassianGet),
-    signIn: () => ipcRenderer.invoke(IPC.atlassianSignIn),
-    cancelSignIn: () => ipcRenderer.invoke(IPC.atlassianCancelSignIn),
-    signOut: () => ipcRenderer.invoke(IPC.atlassianSignOut),
-    retry: () => ipcRenderer.invoke(IPC.atlassianRetry),
-    feed: (refresh) => ipcRenderer.invoke(IPC.atlassianFeed, refresh ?? false),
-    markNotificationsRead: (id) => ipcRenderer.invoke(IPC.atlassianMarkNotificationsRead, id),
-    markRequestsRead: (key) => ipcRenderer.invoke(IPC.atlassianMarkRequestsRead, key),
-    search: (query) => ipcRenderer.invoke(IPC.atlassianSearch, query),
-    issue: (key) => ipcRenderer.invoke(IPC.atlassianIssue, key),
-    transition: (key, transitionId) =>
-      ipcRenderer.invoke(IPC.atlassianTransition, { key, transitionId }),
-    comment: (key, body) => ipcRenderer.invoke(IPC.atlassianComment, { key, body }),
-    logWork: (key, timeSpent) => ipcRenderer.invoke(IPC.atlassianLogWork, { key, timeSpent }),
-    articles: (text) => ipcRenderer.invoke(IPC.atlassianArticles, text),
-    projectKeys: () => ipcRenderer.invoke(IPC.atlassianProjectKeys),
-    ask: (key, prompt) => ipcRenderer.invoke(IPC.atlassianAsk, { key, prompt }),
+  google: {
+    get: () => ipcRenderer.invoke(IPC.googleGet),
+    signIn: () => ipcRenderer.invoke(IPC.googleSignIn),
+    cancelSignIn: () => ipcRenderer.invoke(IPC.googleCancelSignIn),
+    signOut: () => ipcRenderer.invoke(IPC.googleSignOut),
   },
-  serviceDesk: {
-    pcDetails: () => ipcRenderer.invoke(IPC.serviceDeskPcDetails),
-    raise: (request) => ipcRenderer.invoke(IPC.serviceDeskRaise, request),
-    openMyRequests: () => ipcRenderer.invoke(IPC.serviceDeskOpenMyRequests),
+  mail: {
+    get: (refresh) => ipcRenderer.invoke(IPC.mailGet, refresh ?? false),
+    markSeen: () => ipcRenderer.invoke(IPC.mailMarkSeen),
+    search: (query) => ipcRenderer.invoke(IPC.mailSearch, query),
+    open: (id) => ipcRenderer.invoke(IPC.mailOpen, id),
+    openInGmail: (threadId) => ipcRenderer.invoke(IPC.mailOpenInGmail, threadId),
   },
   updates: {
     get: () => ipcRenderer.invoke(IPC.updatesGet),
@@ -3032,12 +2822,8 @@ const api: AssistApi = {
   onCornerChanged: (callback) => subscribe(IPC.cornerChanged, callback),
   onSizeChanged: (callback) => subscribe(IPC.sizeChanged, callback),
   onClickThroughReset: (callback) => subscribe(IPC.clickThroughReset, callback),
-  onAuthStatus: (callback) => subscribe(IPC.authStatus, callback),
-  onChatMessage: (callback) => subscribe(IPC.chatMessage, callback),
-  onChatReset: (callback) => subscribe(IPC.chatReset, () => callback()),
-  onAppsState: (callback) => subscribe(IPC.appsState, callback),
-  onAtlassianState: (callback) => subscribe(IPC.atlassianState, callback),
-  onJiraFeed: (callback) => subscribe(IPC.jiraFeed, callback),
+  onGoogleState: (callback) => subscribe(IPC.googleState, callback),
+  onMailFeed: (callback) => subscribe(IPC.mailFeed, callback),
   onUpdateState: (callback) => subscribe(IPC.updateState, callback),
 }
 ```
@@ -3055,33 +2841,36 @@ The implementation of `AssistApi`: one line per method, each sending its channel
   (`NoArgs` in `src/main/ipc.ts`).
 - `ipcRenderer.send(IPC.bubbleClick, pressedAt)`: fire and forget, as for the other `void`
   methods, with the press time.
-- `onPoseChanged: (callback) => subscribe(IPC.poseChanged, callback)`: the character's pose, passed
-  on as it arrives, like the mode, the corner and her size (`onSizeChanged`).
-- `onArrive: (callback) => subscribe(IPC.bubbleArrive, callback)`: the word that her window is
-  showing as the app starts, passed on the same way.
 - `setSize: (scale) => ipcRenderer.invoke(IPC.characterSetSize, scale)`: the request from Size in
   the settings menu, with the size as a plain number. The main process checks it's one of
   `CHARACTER_SIZES`.
 - `castSpell: (spell) => ipcRenderer.invoke(IPC.characterCastSpell, spell)`: the Spells menu's
   request, with the spell's name. The main process checks it's one of `SPELLS`.
-- `subscribe(IPC.chatReset, () => callback())`: the reset carries no data, so the page's callback
-  is called with no arguments, matching its `() => void` type. `onScreensaverEnd` is passed on the
-  same way.
-- `wake: () => ipcRenderer.send(IPC.screensaverWake)`: fire and forget, with nothing more to say
-  than that the user's back.
-- `ipcRenderer.invoke(IPC.appsGet, refresh ?? false)`: `refresh` is optional for the page, but
+- `ipcRenderer.invoke(IPC.settingsSetFavoriteApp, { id, favorite })`: a request carries one
+  argument, checked by one schema in the main process, so the two values go as one object.
+- `open: (id) => ipcRenderer.invoke(IPC.appsOpen, id)`: a Google app by its ID only. The main
+  process makes the address from the ID, so a page can't use this to open anything else.
+- `google: { ... }`: four requests with nothing to send. As with the rest, no token comes back:
+  `get()` answers with the `GoogleState`, and the others with nothing.
+- `ipcRenderer.invoke(IPC.mailGet, refresh ?? false)`: `refresh` is optional for the page, but
   the main process's check for this channel wants a real `true` or `false`, so a missing one is
   sent as `false`.
-- `ipcRenderer.invoke(IPC.settingsSetFavoriteApp, { id, favorite })`: a request carries one
-  argument, checked by one schema in the main process, so the two values go as one object. The
-  Atlassian calls that take two values (`transition`, `comment`, `logWork` and `ask`) do the same,
-  and `atlassian.feed()` sends a missing `refresh` as `false`, like `apps.get()`.
-  `markNotificationsRead(id)` and `markRequestsRead(key)` send theirs as they are: a missing one
-  goes as `undefined`, which the main process's schemas accept as "all of them".
+- `open: (id) => ipcRenderer.invoke(IPC.mailOpen, id)`, `openInGmail: (threadId) => ...`: Gmail's
+  IDs, as the page got them in a `MailSummary`. The main process checks their characters before
+  they go anywhere near an address (`GmailId` in `src/main/ipc.ts`).
+- `wake: () => ipcRenderer.send(IPC.screensaverWake)`: fire and forget, with nothing more to say
+  than that the user's back.
+- `subscribe(IPC.screensaverEnd, () => callback())`: the end carries no data, so the page's
+  callback is called with no arguments, matching its `() => void` type.
+- `onPoseChanged: (callback) => subscribe(IPC.poseChanged, callback)`: the character's pose, passed
+  on as it arrives, like the mode, the corner, her size and every other `on...` method.
+- `onArrive: (callback) => subscribe(IPC.bubbleArrive, callback)`: the word that her window is
+  showing as the app starts, passed on the same way.
 
 ### `contextBridge.exposeInMainWorld()`
 
 The last line of the file, `contextBridge.exposeInMainWorld('assist', api)`, publishes `api` to
 the page as `window.assist` ("main world" is Electron's name for the page's own world). From then
-on the renderer calls `window.assist.chat.send(...)` and so on, and `src/renderer/src/env.d.ts`
-declares `window.assist` as an `AssistApi` so those calls are type-checked too.
+on the renderer calls `window.assist.claudeDesktop.ask(...)` and so on, and
+`src/renderer/src/env.d.ts` declares `window.assist` as an `AssistApi` so those calls are
+type-checked too.

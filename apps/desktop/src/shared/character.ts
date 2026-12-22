@@ -35,8 +35,8 @@ const HABIT_LIST = {
   /** A sip of tea. */
   sip: { ms: 3200, kind: 'everyday' },
   /**
-   * A light shines down from above and brings the company's logo down to her; she looks up at it
-   * in wonder for a moment, then it rises away again (see VISION).
+   * A light shines down from above and brings a gacha-style hero down to her; she looks up at
+   * them in wonder for a moment, then they rise away again (see VISION).
    */
   vision: { ms: 8600, kind: 'charm', weight: 0.2 },
   /** Holds her robe out at the sides and dips in a little curtsy, smiling. */
@@ -236,7 +236,7 @@ export function inSeason(fidget: Fidget, when: Date): boolean {
 /**
  * Things she does in answer to something, played once (see REACTION_MS):
  * - `pet`: double-clicked: a happy wiggle, hearts floating up.
- * - `scroll`: a new Jira notification or reply to a request: she hops up holding a scroll.
+ * - `scroll`: new email in her Mail: she hops up holding a scroll.
  * - `startle`: the pointer zipped past her: she jumps.
  * - `pounce-left`, `pounce-right`: the pointer wiggled near her: she leaps at it, that way.
  * - `lift`, `lower`: her arms rise (lifting something by magic), or come down (setting it down).
@@ -327,8 +327,8 @@ export const isFidget = (pose: Pose): pose is Fidget =>
 
 /**
  * The `vision` habit's timetable (ms from its start), shared by her animation (sprite.ts) and the
- * window that draws the light and the logo above her (VisionView), so she looks up as it comes:
- * the light fades in, the logo comes down and hovers over her head for five seconds, rises away,
+ * window that draws the light and the hero above her (VisionView), so she looks up as it comes:
+ * the light fades in, the hero comes down and hovers over her head for five seconds, rises away,
  * and the light fades out.
  */
 export const VISION = {

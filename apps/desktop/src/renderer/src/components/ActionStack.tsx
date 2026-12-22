@@ -1,8 +1,7 @@
 import {
-  Bell,
   Camera,
-  Headset,
   LayoutGrid,
+  Mail,
   MessageCircle,
   Power,
   Settings,
@@ -18,8 +17,7 @@ import { cn } from '../lib/cn'
 const ICONS: Record<ActionId, LucideIcon> = {
   ask: MessageCircle,
   apps: LayoutGrid,
-  jira: Bell,
-  servicedesk: Headset,
+  mail: Mail,
   screenshot: Camera,
   settings: Settings,
   spells: WandSparkles,
@@ -38,10 +36,11 @@ export function ActionStack(props: {
   actions: ActionId[]
   open: boolean
   activeId: ActionId | null
-  /** Icons with a small dot, e.g. Ask Claude while an unsent question is waiting behind it. */
+  /**
+   * Icons with a small dot: Ask Claude while an unsent question is waiting behind it, Mail while
+   * new emails are.
+   */
   dotted?: ActionId[]
-  /** Command icons that open a page in the panel instead (the service desk, with a form). */
-  pages?: ActionId[]
   onAction: (id: ActionId) => void
 }) {
   const top = isTopCorner(props.corner)
@@ -65,9 +64,7 @@ export function ActionStack(props: {
             type="button"
             title={label}
             aria-label={label}
-            aria-expanded={
-              ACTIONS[id].kind === 'popover' || props.pages?.includes(id) ? active : undefined
-            }
+            aria-expanded={ACTIONS[id].kind === 'popover' ? active : undefined}
             onClick={() => props.onAction(id)}
             style={{
               width: UI.actionSize,

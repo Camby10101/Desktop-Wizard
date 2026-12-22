@@ -1,18 +1,16 @@
-# Setting up Claude Desktop for Desktop Wizard (for IT)
+# Asking Claude: setting up Claude Desktop
 
-Since feature 3.1, Desktop Wizard doesn't chat with Claude itself. When someone asks a question in
-the bubble, it opens a new chat in the **Claude Desktop** app with the question typed in, and
-sends it there (with any screenshots pasted in). The chat happens in their own Claude account, so
-it counts against their own usage limit (the one their group gives them in claude.ai), like
-everything else they do in Claude.
+Desktop Wizard doesn't chat with Claude itself. When you ask a question in the text box beside her,
+it opens a new chat in the **Claude Desktop** app with the question typed in, and sends it there
+(with any screenshots pasted in). The chat happens in your own Claude account, so it counts against
+your own plan's usage, like everything else you do in Claude.
 
-Each PC needs two things:
+A PC needs two things:
 
 1. **Claude Desktop** installed.
-2. The person **signed in to Claude Desktop** with their Morse Micro account.
+2. Someone **signed in to Claude Desktop** (any Claude account, free or paid).
 
-Nothing has to be set up in the Claude Console or in a JumpCloud OIDC app for this. Those are only
-for the built-in chat ([JUMPCLOUD_SETUP.md](JUMPCLOUD_SETUP.md)), which Morse Micro no longer uses.
+Nothing has to be set up in Desktop Wizard for this.
 
 ## How it works
 
@@ -40,57 +38,45 @@ for the built-in chat ([JUMPCLOUD_SETUP.md](JUMPCLOUD_SETUP.md)), which Morse Mi
   refuses anything over 12,000 and says so.
 - Desktop Wizard stores no Claude sign-in and sends nothing to Anthropic itself.
 
-## 1. Install Claude Desktop
+## Install Claude Desktop
 
-- **One PC:** download it from [claude.com/download](https://claude.com/download) (or the
-  Microsoft Store).
-- **All PCs:** deploy the MSIX package machine-wide with `Add-AppxProvisionedPackage` through your
-  device management (JumpCloud can run PowerShell commands on managed devices). Anthropic's guide:
-  [Deploy Claude Desktop for Windows](https://support.claude.com/en/articles/12622703-deploy-claude-desktop-for-windows).
+Download it from [claude.com/download](https://claude.com/download) (or the Microsoft Store) and
+sign in.
 
 When it isn't installed, Desktop Wizard says so as soon as its panel opens ("Claude Desktop isn't
 installed on this PC…"), with a **Download** button, and won't try to open it.
 
-## 2. Make sure people use the company account
+## For organisations
 
-- People sign in to Claude Desktop with their Morse Micro email; single sign-on takes them through
-  JumpCloud.
-- **Recommended:** set the `forceLoginOrgUUID` policy, so Claude Desktop can only be signed in to
-  the Morse Micro organization. Then a question can never end up in someone's personal account
-  (and its usage on their personal plan). It's a `REG_SZ` value under
-  `HKLM\SOFTWARE\Policies\Claude`, set to the claude.ai organization ID. See
+If Desktop Wizard is used across a company's PCs:
+
+- **Installing it everywhere:** deploy Claude Desktop's MSIX package machine-wide with
+  `Add-AppxProvisionedPackage` through your device management. Anthropic's guide:
+  [Deploy Claude Desktop for Windows](https://support.claude.com/en/articles/12622703-deploy-claude-desktop-for-windows).
+- **Keeping questions in the company account:** set the `forceLoginOrgUUID` policy, so Claude
+  Desktop can only be signed in to your claude.ai organization, and a question can never end up in
+  someone's personal account. It's a `REG_SZ` value under `HKLM\SOFTWARE\Policies\Claude`, set to
+  the claude.ai organization ID. See
   [Enterprise configuration for Claude Desktop](https://support.claude.com/en/articles/12622667-enterprise-configuration-for-claude-desktop).
-  This is the **claude.ai** organization ID, not the Console one in `tenant.json`'s
-  `claudeAccess`.
-
-## 3. Usage limits
-
-Nothing to set in Desktop Wizard. Its questions are ordinary Claude chats, so the limits you
-already give people in claude.ai apply: the organization, group and individual spend limits
-(an individual limit overrides their group's). Their usage shows under their name in claude.ai's
-usage analytics, as Chat.
-
-## 4. Company context (optional)
-
-The built-in chat could add instructions from `systemPrompt` in `tenant.json`. With Claude
-Desktop, use claude.ai's **Organization instructions** instead (Owners: Organization settings →
-Organization and access; up to 3,000 characters; they apply to everyone's chats within about an
-hour): see [Set organization instructions](https://support.claude.com/en/articles/14546867-set-organization-instructions).
-Organization skills and plugins also reach Claude Desktop chats.
+- **Usage limits:** nothing to set in Desktop Wizard. Its questions are ordinary Claude chats, so
+  the organization, group and individual limits in claude.ai apply, and usage shows under each
+  person's name in claude.ai's usage analytics, as Chat.
+- **Company context:** claude.ai's **Organization instructions** (Owners: Organization settings →
+  Organization and access) reach every chat, these included: see
+  [Set organization instructions](https://support.claude.com/en/articles/14546867-set-organization-instructions).
 
 ## Checking it works
 
-1. Click the bubble, type `Hello` and press Enter. Claude Desktop comes to the front with a new
+1. Click her, type `Hello` and press Enter. Claude Desktop comes to the front with a new
    chat, `Hello` is sent within a few seconds, and Claude answers.
 2. Take a screenshot with the camera icon, click **Attach screenshot**, type a question
    and press Enter. Claude opens, the screenshot is pasted under the question, and it's sent.
    (With **Send in Claude automatically** off: a notification says the screenshot was copied;
    press Ctrl+V in Claude, then Enter.)
-3. In claude.ai's usage analytics, the usage shows under that person.
 
 ## Troubleshooting
 
-- **"Claude Desktop isn't installed on this PC":** install it (step 1). Installing it for one
+- **"Claude Desktop isn't installed on this PC":** install it (above). Installing it for one
   Windows user doesn't install it for the others on the same PC.
 - **Claude opens but the question isn't filled in:** update Claude Desktop (versions before
   1.20186.0, July 2026, ignored a link that started the app), or check it's signed in; then ask
@@ -99,23 +85,10 @@ Organization skills and plugins also reach Claude Desktop chats.
   it"): Claude didn't come to the front, or the person clicked somewhere else in the meantime.
   The log says why ("Sending in Claude Desktop stopped: …"). If it never sends on any PC,
   check PowerShell isn't blocked for users (Constrained Language Mode or AppLocker rules stop
-  the helper); everything else still works, people just press Enter themselves.
+  the helper); everything else still works, you just press Enter yourself.
 - **Nothing happens, or "Couldn't open Claude Desktop":** the reason is in
   `%APPDATA%\Desktop Wizard\logs\desktop-wizard.log` ("Opening Claude Desktop failed").
 - **Ctrl+V adds nothing, or something else:** something was copied after the question was sent.
   Attach the screenshot again and ask again, or drag the file from `Pictures\Desktop Wizard` into
   Claude.
-- **The chat went to a personal account:** set `forceLoginOrgUUID` (step 2).
-
-## Going back to the built-in chat
-
-Set `"chatApp": "built-in"` in `tenants/morse-micro/tenant.json` and rebuild. Questions are then
-answered in the panel through the Claude API, usage is billed to the Claude Console account, and
-[JUMPCLOUD_SETUP.md](JUMPCLOUD_SETUP.md) applies again.
-
-## What the built-in chat used
-
-Since feature 3.1, Desktop Wizard deletes the JumpCloud sign-in the built-in chat saved on each PC.
-The Claude Console pieces (workspace, service account, federation rule) and the JumpCloud OIDC app
-are no longer used. Keep them if you might switch back; otherwise archive the federation rule in the
-Console (Settings → Workload identity), so the Console credit can no longer be spent through it.
+- **The chat went to a personal account (in a company):** set `forceLoginOrgUUID` (above).

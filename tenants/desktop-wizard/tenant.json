@@ -1,0 +1,10 @@
+{
+  "id": "desktop-wizard",
+  "appName": "Desktop Wizard",
+  "accentColor": "#9333EA",
+  "actions": ["apps", "mail", "screenshot", "settings", "spells", "screensaver", "close"],
+  "google": {
+    "clientId": "",
+    "clientSecret": ""
+  }
+}

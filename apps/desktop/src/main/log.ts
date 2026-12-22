@@ -46,7 +46,7 @@ export function describe(detail: unknown): string {
     const fields = {
       status: extra.status ?? extra.statusCode,
       requestId: extra.requestID ?? extra.requestId,
-      // A refused sign-in swap keeps Anthropic's answer in `body`; other API errors in `error`.
+      // What the server said: some errors keep it in `body`, others in `error`.
       body: extra.body ?? extra.error,
     }
     const known = Object.entries(fields).filter(([, value]) => value != null)

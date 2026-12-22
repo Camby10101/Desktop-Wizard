@@ -1,8 +1,8 @@
 import { describe, expect, it, vi } from 'vitest'
+import { MAX_PROMPT_LENGTH, addToDraft } from '@shared/claudeDesktop'
 import type { Attachment } from '@shared/types'
 import {
   ClaudeDesktop,
-  MAX_PROMPT_LENGTH,
   newChatLink,
   extraTextHint,
   pasteHint,
@@ -239,5 +239,29 @@ describe('ClaudeDesktop.ask with "Send in Claude" on', () => {
     const { deps, events } = await ask('  ', [attachment('a.png')], 'sent')
     expect(deps.sendInClaude).not.toHaveBeenCalled()
     expect(events).toEqual(['copy 1', 'open claude://claude.ai/new', 'notify Screenshot copied'])
+  })
+})
+
+describe('addToDraft', () => {
+  const question = `Here's an email I got.\n\nFrom: Ada\n\n${'Lots to say. '.repeat(800)}`
+
+  it("adds the question after what they'd written, or is it when there was nothing", () => {
+    expect(addToDraft('', 'About this?')).toBe('About this?')
+    expect(addToDraft('  \n', 'About this?')).toBe('About this?')
+    expect(addToDraft('Also:\n\n', 'About this?')).toBe('Also:\n\nAbout this?')
+  })
+
+  it("cuts the question's end to fit what Claude Desktop takes, after what's there", () => {
+    const draft = 'Please be brief. '.repeat(200)
+    const both = addToDraft(draft, question)
+    expect(question.length + draft.length).toBeGreaterThan(MAX_PROMPT_LENGTH)
+    expect(both.length).toBe(MAX_PROMPT_LENGTH)
+    expect(both.startsWith(`${draft.trimEnd()}\n\nHere's an email I got.`)).toBe(true)
+    expect(both.endsWith('…')).toBe(true)
+  })
+
+  it("never cuts what they'd written: with no room left, the question goes in whole", () => {
+    const draft = 'x'.repeat(MAX_PROMPT_LENGTH - 100)
+    expect(addToDraft(draft, question)).toBe(`${draft}\n\n${question}`)
   })
 })

@@ -1,10 +1,11 @@
-// A small sculpting renderer for the monsters of her battle. Each monster is built from rounded
-// parts (balls, tubes and flat plates) that know their surface in 3D, so every pixel has a surface
-// direction and is lit the way a pixel artist shades by hand: a key light from the upper left
-// through a ramp of colours (its shadows cooler, its lights warmer), light from the sky on what
-// faces up, a rim of light on the far edge, glossy highlights on wet or polished parts, contact
-// shadows where one part sits in front of another, lines where they overlap, and an outline that
-// softens on the lit side. A monster's frames are sculpted once, as a battle starts.
+// A small sculpting renderer for the monsters of her battle (and the heroes of her vision, in
+// lib/heroes.ts). Each monster is built from rounded parts (balls, tubes and flat plates) that
+// know their surface in 3D, so every pixel has a surface direction and is lit the way a pixel
+// artist shades by hand: a key light from the upper left through a ramp of colours (its shadows
+// cooler, its lights warmer), light from the sky on what faces up, a rim of light on the far edge,
+// glossy highlights on wet or polished parts, contact shadows where one part sits in front of
+// another, lines where they overlap, and an outline that softens on the lit side. A monster's
+// frames are sculpted once, as a battle starts.
 
 export interface Vec3 {
   x: number

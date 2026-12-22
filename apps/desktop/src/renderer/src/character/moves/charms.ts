@@ -48,8 +48,8 @@ export function spell(): Key[] {
 }
 
 /**
- * A vision, from the front, in time with the light and the logo above her (VISION): as the light
- * appears she looks up, wide-eyed, her hands lifting a little; as the logo arrives she smiles and
+ * A vision, from the front, in time with the light and the hero above her (VISION): as the light
+ * appears she looks up, wide-eyed, her hands lifting a little; as the hero arrives she smiles and
  * her arms open, and she gazes up at it while it hovers, blinking once; she watches it rise away,
  * then settles and blinks.
  */

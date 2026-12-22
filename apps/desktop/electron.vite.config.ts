@@ -4,7 +4,7 @@ import react from '@vitejs/plugin-react'
 import { defineConfig } from 'electron-vite'
 
 // TENANT picks which tenants/<id> folder (branding + enabled actions) is bundled into the build.
-const tenant = process.env.TENANT ?? 'morse-micro'
+const tenant = process.env.TENANT ?? 'desktop-wizard'
 
 const alias = {
   '@shared': resolve(__dirname, 'src/shared'),

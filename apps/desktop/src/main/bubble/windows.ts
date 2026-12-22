@@ -23,7 +23,7 @@ export const ON_TOP_LEVEL = 'pop-up-menu'
 export const ON_TOP_CHECK_MS = 5000
 
 /**
- * Creates an overlay window: the bubble, the panel, a window of clones, the light and logo of
+ * Creates an overlay window: the bubble, the panel, a window of clones, the light and hero of
  * her `vision` habit, or a spell's effects. All are frameless, transparent, always on top and
  * hidden from the taskbar and Alt+Tab. `query` adds to the page's query string (`view` says which
  * page it is).

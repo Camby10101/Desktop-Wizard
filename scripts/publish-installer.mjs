@@ -1,6 +1,7 @@
 // Puts the Windows installer just built (apps/desktop/dist) in installer/windows/ at the top of the
 // repository, with its signature, so the newest one can be downloaded straight from the
-// repository's main page on GitHub. Anything older there is removed: only the latest version is
+// repository's main page on GitHub. An edition that doesn't update from GitHub (no `updates` in
+// its tenant.json) has no signature, so only its installer is copied. Anything older there is removed: only the latest version is
 // kept. Run by `npm run dist` after signing; commit installer/ with the release. (The Mac app is
 // too big for a file in the repository: it's on each release instead, see docs/MAC.md.)
 //
@@ -25,11 +26,15 @@ const { version } = JSON.parse(readFileSync(join(app, 'package.json'), 'utf8'))
 const name = `Desktop Wizard-Setup-${version}.exe`
 const built = join(app, 'dist', name)
 const target = join(root, 'installer', 'windows')
+const tenantName = process.env.TENANT ?? 'desktop-wizard'
+const tenant = JSON.parse(readFileSync(join(root, 'tenants', tenantName, 'tenant.json'), 'utf8'))
+// What's copied: the installer, and its signature if the edition is signed (release-signing.mjs).
+const names = tenant.updates ? [name, `${name}.sig`] : [name]
 
 /** GitHub's limit for a file pushed to a repository. */
 const GITHUB_LIMIT = 100 * 1024 * 1024
 
-for (const file of [built, `${built}.sig`]) {
+for (const file of names.map((n) => join(app, 'dist', n))) {
   if (!existsSync(file)) {
     console.error(`${file} isn't there: run npm run dist first.`)
     process.exit(1)
@@ -46,10 +51,10 @@ if (size >= GITHUB_LIMIT) {
 
 mkdirSync(target, { recursive: true })
 for (const old of readdirSync(target)) {
-  if (old !== name && old !== `${name}.sig`) rmSync(join(target, old))
+  if (!names.includes(old)) rmSync(join(target, old))
 }
-copyFileSync(built, join(target, name))
-copyFileSync(`${built}.sig`, join(target, `${name}.sig`))
+for (const n of names) copyFileSync(join(app, 'dist', n), join(target, n))
 console.log(
-  `Copied ${name} (${(size / 1024 / 1024).toFixed(1)} MB) and its signature to installer/windows/`,
+  `Copied ${name} (${(size / 1024 / 1024).toFixed(1)} MB)` +
+    `${tenant.updates ? ' and its signature' : ''} to installer/windows/`,
 )

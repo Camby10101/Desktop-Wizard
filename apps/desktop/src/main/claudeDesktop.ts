@@ -1,11 +1,9 @@
+import { MAX_PROMPT_LENGTH } from '@shared/claudeDesktop'
 import type { AskResult, Attachment } from '@shared/types'
 import type { SendOutcome } from './sendInClaude'
 
 /** Claude Desktop's documented link for a new chat. A `q` fills in the prompt; it isn't sent. */
 export const NEW_CHAT_LINK = 'claude://claude.ai/new'
-
-/** Claude Desktop cuts a `q` prompt off at about 14,000 characters, so stay under that. */
-export const MAX_PROMPT_LENGTH = 12_000
 
 /** The link that opens a new Claude Desktop chat with `text` typed in, ready to send. */
 export function newChatLink(text: string): string {

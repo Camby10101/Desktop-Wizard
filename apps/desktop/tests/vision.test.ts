@@ -76,7 +76,7 @@ describe('Vision', () => {
     expect(opened[0]!.closed).toBe(true)
   })
 
-  it("has a timetable inside the habit's time, the logo coming down before it rises", () => {
+  it("has a timetable inside the habit's time, the hero coming down before it rises", () => {
     expect(VISION.descend[1]).toBeLessThan(VISION.ascend[0])
     expect(VISION.lightOut[1]).toBeLessThanOrEqual(FIDGET_MS.vision)
   })

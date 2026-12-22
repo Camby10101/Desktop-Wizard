@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Rect } from '@shared/geometry'
-import { SCREEN_SAVER } from '@shared/screenSaver'
+import { pointerWaker, SCREEN_SAVER } from '@shared/screenSaver'
 import { ScreenSaver } from '../src/main/screenSaver'
 
 // Two monitors, the whole of each (taskbars included); she's on the second.
@@ -115,5 +115,39 @@ describe('ScreenSaver', () => {
     expect(opened.every((w) => w.closed)).toBe(true)
     vi.advanceTimersByTime(SCREEN_SAVER.fadeOutMs * 2)
     expect(events).toEqual(['start'])
+  })
+})
+
+describe('pointerWaker', () => {
+  const { wakeMove, restMs } = SCREEN_SAVER
+
+  it('takes more than a bump of the desk to wake it', () => {
+    const moved = pointerWaker()
+    expect(moved(500, 500, 0)).toBe(false)
+    expect(moved(510, 505, 16)).toBe(false)
+    expect(moved(500 + wakeMove, 500, 32)).toBe(false)
+    expect(moved(501 + wakeMove, 500, 48)).toBe(true)
+  })
+
+  it('measures each bump from where the last one left the mouse', () => {
+    const moved = pointerWaker()
+    let x = 500
+    let now = 0
+    // Ten bumps, each well under the limit, a second apart: together far more than it.
+    for (let bump = 0; bump < 10; bump++) {
+      for (let step = 0; step < 3; step++) {
+        x += 5
+        expect(moved(x, 500, now)).toBe(false)
+        now += 16
+      }
+      now += restMs + 500
+    }
+    expect(x - 500).toBeGreaterThan(wakeMove)
+  })
+
+  it('wakes on a deliberate move, however it starts', () => {
+    const moved = pointerWaker()
+    const woke = Array.from({ length: 20 }, (_, i) => moved(500 + i * 4, 500 + i * 2, i * 16))
+    expect(woke.indexOf(true)).toBeGreaterThan(0)
   })
 })

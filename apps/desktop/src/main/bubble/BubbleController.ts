@@ -341,7 +341,7 @@ export class BubbleController {
   }
 
   /**
-   * Plays one of her reactions (REACTIONS) for its time: double-clicked (`pet`), a notification
+   * Plays one of her reactions (REACTIONS) for its time: double-clicked (`pet`), new email
    * (`scroll`), the pointer (`startle`, `pounce-…`). With the panel closed it's like any of her
    * habits (see act); with it open, she still plays it, and stands idle again after.
    */

@@ -2,7 +2,7 @@
 // from the slider into a colour and back. Her hat is mixed darker from the same colour in
 // character.css, so it always goes with the robe; her trim, gold and patterns stay as they are.
 
-/** The ready-made robe colours, after the company's own (which is always offered first). */
+/** The ready-made robe colours, after her usual one, the accent colour (always offered first). */
 export const ROBE_SWATCHES: readonly { label: string; color: string }[] = [
   { label: 'Midnight', color: '#312e81' },
   { label: 'Blue', color: '#2563eb' },

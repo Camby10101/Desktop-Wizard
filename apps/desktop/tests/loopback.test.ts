@@ -4,7 +4,7 @@ import {
   listenForRedirect,
   SignInCancelledError,
   SignInTimeoutError,
-} from '../src/main/auth/loopback'
+} from '../src/main/google/loopback'
 
 /** A port nothing is listening on. */
 function freePort(): Promise<number> {
@@ -17,53 +17,65 @@ function freePort(): Promise<number> {
 }
 
 describe('listenForRedirect', () => {
-  it('catches the browser coming back, answers it, then stops listening', async () => {
-    const port = await freePort()
-    const listener = await listenForRedirect(port)
-    expect(listener.redirectUri).toBe(`http://127.0.0.1:${port}/callback`)
+  it('listens on a port the system picks, at the root path', async () => {
+    const listener = await listenForRedirect()
+    expect(listener.redirectUri).toMatch(/^http:\/\/127\.0\.0\.1:\d+$/)
+    expect(Number(new URL(listener.redirectUri).port)).toBeGreaterThan(0)
+    listener.close()
+  })
 
-    const page = await fetch(`${listener.redirectUri}?code=abc&state=xyz`)
+  it('catches the browser coming back, answers it, then stops listening', async () => {
+    const listener = await listenForRedirect()
+    const page = await fetch(`${listener.redirectUri}/?code=abc&state=xyz`)
     expect(page.status).toBe(200)
     expect(await page.text()).toContain('signed in')
-    expect(await listener.result).toBe(`http://127.0.0.1:${port}/callback?code=abc&state=xyz`)
+    expect(await listener.result).toBe(`${listener.redirectUri}/?code=abc&state=xyz`)
 
     await expect(fetch(listener.redirectUri)).rejects.toThrow() // closed
   })
 
-  it('ignores other paths', async () => {
-    const listener = await listenForRedirect(await freePort())
-    const other = await fetch(listener.redirectUri.replace('/callback', '/favicon.ico'))
-    expect(other.status).toBe(404)
+  it('listens on the port it is given', async () => {
+    const port = await freePort()
+    const listener = await listenForRedirect({ port })
+    expect(listener.redirectUri).toBe(`http://127.0.0.1:${port}`)
     listener.close()
   })
 
-  it('shows the error JumpCloud sent back, safely', async () => {
-    const listener = await listenForRedirect(await freePort())
+  it('ignores other paths, and requests without an answer', async () => {
+    const listener = await listenForRedirect()
+    expect((await fetch(`${listener.redirectUri}/favicon.ico`)).status).toBe(404)
+    expect((await fetch(`${listener.redirectUri}/`)).status).toBe(404)
+    expect((await fetch(`${listener.redirectUri}/other?code=abc`)).status).toBe(404)
+    listener.close()
+  })
+
+  it('shows the error the sign-in page sent back, safely', async () => {
+    const listener = await listenForRedirect()
     const page = await fetch(
-      `${listener.redirectUri}?error=access_denied&error_description=${encodeURIComponent('<b>No</b>')}`,
+      `${listener.redirectUri}/?error=access_denied&error_description=${encodeURIComponent('<b>No</b>')}`,
     )
     const html = await page.text()
     expect(html).toContain('&#60;b&#62;No&#60;/b&#62;')
     expect(html).not.toContain('<b>No</b>')
-    // The app still gets the URL, so openid-client can report the error.
+    // The app still gets the URL, to say what went wrong.
     expect(await listener.result).toContain('error=access_denied')
   })
 
   it('rejects when cancelled', async () => {
-    const listener = await listenForRedirect(await freePort())
+    const listener = await listenForRedirect()
     listener.close()
     await expect(listener.result).rejects.toBeInstanceOf(SignInCancelledError)
   })
 
   it('gives up after the timeout', async () => {
-    const listener = await listenForRedirect(await freePort(), 20)
+    const listener = await listenForRedirect({ timeoutMs: 20 })
     await expect(listener.result).rejects.toBeInstanceOf(SignInTimeoutError)
   })
 
   it('explains when the port is taken', async () => {
     const port = await freePort()
-    const first = await listenForRedirect(port)
-    await expect(listenForRedirect(port)).rejects.toThrow(/in use/)
+    const first = await listenForRedirect({ port })
+    await expect(listenForRedirect({ port })).rejects.toThrow(/in use/)
     first.close()
   })
 })

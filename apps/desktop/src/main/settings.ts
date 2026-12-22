@@ -1,19 +1,14 @@
 import { app, nativeTheme } from 'electron'
 import { z } from 'zod'
-import type { Effort, Habits, Settings, Theme } from '@shared/types'
+import type { Habits, Settings, Theme } from '@shared/types'
 import type { BubbleAnchor } from './bubble/BubbleController'
 import { startsAtSignIn } from './autoStart'
-import { adoptFormerLoginItem } from './formerName'
 import { OS } from './platform'
 import { readJsonFile, writeJsonFile } from './storage/jsonFile'
 
-/** Fast answers by default; Balanced and Thorough think longer. */
-export const DEFAULT_EFFORT: Effort = 'low'
-
 const PreferencesSchema = z.object({
   autoStartInitialized: z.boolean().optional(),
-  effort: z.enum(['low', 'medium', 'high']).optional(),
-  /** Claude Desktop: send the question in Claude, not just fill it in. On unless turned off. */
+  /** Send the question in Claude Desktop, not just fill it in. On unless turned off. */
   autoSend: z.boolean().optional(),
   /** Light or dark mode; dark until the user switches. */
   theme: z.enum(['dark', 'light']).optional(),
@@ -24,13 +19,13 @@ const PreferencesSchema = z.object({
   noHat: z.boolean().optional(),
   /** She steps out of the way of full-screen apps (Settings); on unless turned off. */
   hideInFullScreen: z.boolean().optional(),
-  /** Her robe's colour, chosen in Settings; the company's colour unless one is. */
+  /** Her robe's colour, chosen in Settings; the accent colour unless one is. */
   robeColor: z
     .string()
     .regex(/^#[0-9a-f]{6}$/i)
     .nullable()
     .optional(),
-  /** Apps starred in the Apps list (their IDs), shown first. */
+  /** Google apps starred on the apps page (their IDs), shown first. */
   favoriteApps: z.array(z.string().min(1).max(200)).max(500).optional(),
   /** How big she is, as a multiple of her usual size (see CHARACTER_SIZES). */
   characterScale: z.number().min(0.1).max(10).optional(),
@@ -53,10 +48,7 @@ export class SettingsService {
     private readonly screenshotsDir: string,
   ) {}
 
-  /**
-   * Loads preferences. The first time an installed build runs, turns on "Start with Windows"; after
-   * an update from Desktop Assist (its old name), keeps it on for the renamed .exe.
-   */
+  /** Loads preferences. The first time an installed build runs, turns on "Start with Windows". */
   async init(): Promise<void> {
     const result = await readJsonFile(this.preferencesPath, PreferencesSchema)
     this.prefs = result.status === 'ok' ? result.value : {}
@@ -65,12 +57,6 @@ export class SettingsService {
     if (app.isPackaged && !this.prefs.autoStartInitialized) {
       this.setAutoStart(true)
       await this.save({ autoStartInitialized: true })
-    } else if (app.isPackaged && OS === 'windows') {
-      // Updated from Desktop Assist, Windows may still start the old .exe at sign-in.
-      adoptFormerLoginItem(app.getPath('exe'), {
-        startsAtLogin: (path) => app.getLoginItemSettings(path ? { path } : undefined).openAtLogin,
-        startAtLogin: () => app.setLoginItemSettings({ openAtLogin: true }),
-      })
     }
   }
 
@@ -83,7 +69,6 @@ export class SettingsService {
       autoStart: available && startsAtSignIn(app.getLoginItemSettings()),
       autoStartAvailable: available,
       screenshotsDir: this.screenshotsDir,
-      effort: this.prefs.effort ?? DEFAULT_EFFORT,
       autoSend: this.prefs.autoSend ?? true,
       favoriteApps: this.prefs.favoriteApps ?? [],
       theme: this.prefs.theme ?? 'dark',
@@ -102,11 +87,6 @@ export class SettingsService {
    */
   setAutoStart(enabled: boolean): Settings {
     if (app.isPackaged) app.setLoginItemSettings({ openAtLogin: enabled, enabled })
-    return this.get()
-  }
-
-  async setEffort(effort: Effort): Promise<Settings> {
-    await this.save({ effort })
     return this.get()
   }
 
@@ -137,13 +117,13 @@ export class SettingsService {
     return this.get()
   }
 
-  /** Her robe's colour (`#rrggbb`), or null for the company's again. */
+  /** Her robe's colour (`#rrggbb`), or null for the accent colour again. */
   async setRobeColor(robeColor: string | null): Promise<Settings> {
     await this.save({ robeColor })
     return this.get()
   }
 
-  /** Stars an app in the Apps list, or takes its star away. */
+  /** Stars a Google app on the apps page, or takes its star away. */
   async setFavoriteApp(id: string, favorite: boolean): Promise<Settings> {
     const others = (this.prefs.favoriteApps ?? []).filter((favoriteId) => favoriteId !== id)
     await this.save({ favoriteApps: favorite ? [...others, id] : others })

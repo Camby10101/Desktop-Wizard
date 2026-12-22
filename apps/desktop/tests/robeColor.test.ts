@@ -13,7 +13,7 @@ const rule = (className: string) => new RegExp(`\\.${className} \\{([^}]*)\\}`).
 describe('her robe colour', () => {
   afterEach(() => vi.useRealTimers())
 
-  it('colours her robe and hat (the hat darker) from the chosen colour, the company’s without one', () => {
+  it('colours her robe and hat (the hat darker) from the chosen colour, her usual one without', () => {
     for (const part of [
       'robe-line',
       'robe-shade',

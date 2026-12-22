@@ -32,7 +32,7 @@ const UPLOADS = 'https://uploads.github.com'
  * the repository copies update from and the release key's public half (the tenant's tenant.json),
  * and the installer and its signature (installer/, where `npm run dist` puts them).
  */
-export function releasePlan(root = ROOT, tenantName = process.env.TENANT ?? 'morse-micro') {
+export function releasePlan(root = ROOT, tenantName = process.env.TENANT ?? 'desktop-wizard') {
   const app = JSON.parse(readFileSync(join(root, 'apps', 'desktop', 'package.json'), 'utf8'))
   const tenant = JSON.parse(readFileSync(join(root, 'tenants', tenantName, 'tenant.json'), 'utf8'))
   if (!tenant.updates?.repo) {

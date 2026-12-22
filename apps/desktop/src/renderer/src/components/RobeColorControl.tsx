@@ -4,18 +4,19 @@ import { cn } from '../lib/cn'
 import { hueOf, hueToHex, ROBE_SWATCHES } from '../lib/robeColors'
 
 /**
- * Her robe colour, in the Settings menu: the company's colour (the default), a row of ready-made
+ * Her robe colour, in the Settings menu: the accent colour (the default), a row of ready-made
  * colours, and a slider for any hue. Her hat follows, a little darker (character.css mixes it from
  * the same colour); her trim, gold and patterns stay as they are. The main process remembers the
  * choice and tells her windows, so she changes as it's picked.
  */
 export function RobeColorControl(props: {
-  /** The colour chosen, or null for the company's. */
+  /** The colour chosen, or null for the accent colour. */
   color: string | null
-  companyColor: string
+  /** The accent colour: hers unless another is chosen. */
+  defaultColor: string
   onSetColor: (color: string | null) => void
 }) {
-  const current = (props.color ?? props.companyColor).toLowerCase()
+  const current = (props.color ?? props.defaultColor).toLowerCase()
   const custom = props.color !== null && !ROBE_SWATCHES.some((s) => s.color === current)
   const [sliding, setSliding] = useState(custom)
   return (
@@ -23,13 +24,13 @@ export function RobeColorControl(props: {
       <span className="block text-sm">
         Robe colour
         <span className="block text-[11px] text-zinc-500">
-          {props.color === null ? 'Your company’s colour' : 'Her robe and hat'}
+          {props.color === null ? 'Her usual colour' : 'Her robe and hat'}
         </span>
       </span>
       <div className="mt-1.5 flex flex-wrap gap-1.5">
         <Swatch
-          label="Company colour"
-          color={props.companyColor}
+          label="Her usual colour"
+          color={props.defaultColor}
           selected={props.color === null}
           onClick={() => props.onSetColor(null)}
         />
